@@ -1,0 +1,53 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    app_env: str = "dev"
+    api_base_url: str = "http://localhost:8000"
+    frontend_url: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173"
+
+    database_url: str = "postgresql+psycopg://autoapplier:autoapplier@localhost:5432/autoapplier"
+    database_url_test: str = (
+        "postgresql+psycopg://autoapplier:autoapplier@localhost:5432/autoapplier_test"
+    )
+
+    jwt_secret: str = "change-me-64-bytes"  # noqa: S105
+    jwt_access_ttl_min: int = 15
+    jwt_refresh_ttl_days: int = 7
+    fernet_key: str = ""
+
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+    admin_emails: str = ""
+
+    openai_api_key: str = ""
+    openai_chat_model: str = ""
+    openai_fallback_model: str = ""
+    openai_embedding_model: str = "text-embedding-3-small"
+    embedding_dim: int = 1536
+    openai_timeout_s: int = 60
+    openai_max_retries: int = 3
+
+    gmail_mcp_url: str = "https://gmailmcp.googleapis.com/mcp/v1"
+
+    langsmith_tracing: bool = False
+    langsmith_api_key: str = ""
+    langsmith_project: str = "autoapplier-dev"
+
+    storage_dir: str = "./storage"
+    max_upload_mb: int = 10
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

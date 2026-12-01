@@ -2,7 +2,7 @@
 
 Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en verde. Marca `[x]` al terminar.
 
-## B0 · Esqueleto `[ ]`
+## B0 · Esqueleto `[x]`
 - `uv init --package autoapplier` (layout `src/`), Python 3.12, deps base: `fastapi[standard] sqlalchemy psycopg[binary,pool] alembic pydantic-settings pgvector`; dev: `ruff pytest pytest-asyncio httpx`.
 - `pyproject.toml` con config de Ruff y pytest de `01-arquitectura.md`.
 - `docker-compose.yml` con `pgvector/pgvector:pg17` (+ DB `autoapplier_test` vía script init).
