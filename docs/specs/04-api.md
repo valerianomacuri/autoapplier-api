@@ -1,0 +1,159 @@
+# 04 · Contrato de la API (v1)
+
+> Este archivo es el **contrato compartido** con `autoapplier-web`. Copia idéntica en `autoapplier-web/docs/specs/api-contract.md`. Si cambia, actualiza ambos.
+
+Base: `{API_BASE_URL}/api/v1`. JSON en `camelCase` (Pydantic `alias_generator=to_camel`, `populate_by_name=True`). Fechas ISO-8601; `datetime` siempre con zona; `date` como `YYYY-MM-DD`.
+Autenticación: `Authorization: Bearer <access_token>` en todo salvo `/auth/google/*`, `/auth/refresh`, `/health/*`.
+
+## Formato de error
+
+```json
+{ "error": { "code": "JOB_NOT_FOUND", "message": "Texto legible", "details": {}, "requestId": "..." } }
+```
+
+| HTTP | Uso |
+|---|---|
+| 400 | validación de dominio (`VALIDATION_ERROR`) |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` |
+| 403 | `FORBIDDEN` (permiso RBAC) |
+| 404 | `NOT_FOUND` (incluye recursos de otro usuario) |
+| 409 | `CONFLICT`, `GMAIL_NOT_CONNECTED`, `LAST_ADMIN`, `CONVERSATION_BUSY`, `NO_PENDING_INTERRUPT` |
+| 413 | `FILE_TOO_LARGE` |
+| 415 | `UNSUPPORTED_FILE_TYPE` |
+| 422 | validación de request (FastAPI) — se reescribe al formato de arriba |
+| 429 | `RATE_LIMITED` |
+| 502 | `UPSTREAM_ERROR` (OpenAI/Google/MCP) con `details.retryable` |
+
+Listas paginadas: `?limit=50&offset=0` → `{ "items": [...], "total": 123 }`.
+
+## Auth
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/auth/google/login` | 302 a Google |
+| GET | `/auth/google/callback` | 302 a `{FRONTEND_URL}/auth/callback` (o `?error=...`) |
+| POST | `/auth/refresh` | cookie → `{ accessToken, expiresIn, user }` |
+| POST | `/auth/logout` | 204 |
+| GET | `/auth/me` | `User` |
+
+`User`: `{ id, email, name, avatarUrl, role: "user"|"admin", gmailConnected: bool }`
+
+## Admin (permiso `admin:users:*`)
+
+| Método | Ruta | Body / Respuesta |
+|---|---|---|
+| GET | `/admin/users` | paginado de `User & { isActive, createdAt }` |
+| PATCH | `/admin/users/{id}` | `{ role?, isActive? }` → `User` |
+
+## Base de conocimiento
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/knowledge/documents` | `multipart/form-data`: `file`, `kind` → `201 KnowledgeDocument` (`status: "pending"`); la ingesta corre en background |
+| GET | `/knowledge/documents` | lista |
+| GET | `/knowledge/documents/{id}` | detalle (para polling de `status`) |
+| DELETE | `/knowledge/documents/{id}` | 204; borra archivo y chunks |
+
+`KnowledgeDocument`: `{ id, filename, mimeType, kind, sizeBytes, status, errorMessage, chunkCount, createdAt }`
+
+## Posiciones (job postings)
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/jobs?q=&modality=&limit=&offset=&sort=createdAt:desc` | `q` busca en company/position/technologies |
+| GET | `/jobs/{id}` | detalle (incluye `rawDescription`) |
+| PATCH | `/jobs/{id}` | campos editables de `JobPosting` |
+| DELETE | `/jobs/{id}` | 204 |
+| GET | `/jobs/companies` | `string[]` únicos (para el selector de entrevistas) |
+
+> La **creación** de posiciones ocurre solo desde el chat, tras la confirmación HITL.
+
+`JobPosting`: `{ id, company, position, technologies: string[], modality: "remote"|"hybrid"|"onsite"|"unknown", location, seniority, salary: { min, max, currency, period, raw } | null, contactEmail, url, rawDescription, createdAt, updatedAt }`
+
+## Aplicaciones (contador diario)
+
+| Método | Ruta | Body / Respuesta |
+|---|---|---|
+| GET | `/applications/days?from=&to=` | `ApplicationDay[]` orden desc |
+| POST | `/applications/days/add` | `{ day: "YYYY-MM-DD", amount: 1..100 }` → `ApplicationDay` (suma) |
+| PUT | `/applications/days/{day}` | `{ count: 0..1000 }` → `ApplicationDay` (fija) |
+| DELETE | `/applications/days/{day}` | 204 |
+
+`ApplicationDay`: `{ day, count, updatedAt }`
+
+## Entrevistas
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/interviews?status=upcoming|past|all&type=` | `upcoming` asc por fecha; `past` desc |
+| POST | `/interviews` | `{ companyName, jobPostingId?, scheduledAt, type, jobUrl? }` |
+| PATCH | `/interviews/{id}` | parcial |
+| DELETE | `/interviews/{id}` | 204 |
+
+`Interview`: `{ id, companyName, jobPostingId, scheduledAt, type, jobUrl, status: "upcoming"|"past", createdAt, updatedAt }`
+Si llega `jobPostingId` y no `jobUrl`, el backend copia `url` de la JD; si no llega `companyName`, copia `company`.
+
+## Dashboard
+
+| Método | Ruta |
+|---|---|
+| GET | `/dashboard/summary?tz=America/Lima` |
+| GET | `/dashboard/series?metric=applications|interviews&granularity=day|week|month&range=7|30|90|180|365&tz=` |
+
+Formas exactas en `02-dominio-y-datos.md` §Métricas.
+
+## Chat
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/chat/conversations` | `{}` → `Conversation` |
+| GET | `/chat/conversations` | lista (desc por `updatedAt`) |
+| PATCH | `/chat/conversations/{id}` | `{ title }` |
+| DELETE | `/chat/conversations/{id}` | 204 (borra también el thread del checkpointer) |
+| GET | `/chat/conversations/{id}/messages` | historial + interrupción pendiente |
+| POST | `/chat/conversations/{id}/messages` | **SSE**. Body `{ content: string }` |
+| POST | `/chat/conversations/{id}/resume` | **SSE**. Body `{ interruptId, decision: "approve"|"reject", edits?: Partial<JobPostingInput> }` |
+
+`GET .../messages` → `{ messages: ChatMessage[], pendingInterrupt: Interrupt | null }`
+`ChatMessage`: `{ id, role: "user"|"assistant", content, createdAt, artifacts?: { emailDraft?: EmailDraft, emailSent?: { at: string, gmailMessageId: string }, interviewAnswers?: InterviewAnswer[], savedJobId?: string } }`
+
+### Protocolo SSE
+
+`Content-Type: text/event-stream`. Cada evento: `event: <tipo>\ndata: <json>\n\n`. Heartbeat `: ping` cada 15 s.
+
+| Evento | `data` | Cuándo |
+|---|---|---|
+| `run_started` | `{ runId, conversationId }` | inicio |
+| `status` | `{ step: "guardrails"|"routing"|"extracting_job"|"retrieving"|"drafting_email"|"answering"|"validating"|"saving", label }` | al entrar a cada nodo (la UI muestra "Buscando en tu CV…") |
+| `token` | `{ messageId, delta }` | tokens del mensaje visible del asistente |
+| `email_draft` | `EmailDraft` | email final validado |
+| `interview_answers` | `InterviewAnswer[]` | respuestas finales validadas |
+| `interrupt` | `Interrupt` | el grafo se pausó esperando decisión humana |
+| `job_saved` | `{ jobId }` | tras aprobar el guardado |
+| `error` | `{ code, message, retryable }` | error recuperable o fatal |
+| `done` | `{ messageId }` | fin del run (siempre el último evento salvo desconexión) |
+
+```ts
+EmailDraft = { to: string[]; subject: string; body: string; jobPreview: { company: string; position: string } | null }
+InterviewAnswer = { question: string; answer: string }
+Interrupt = { id: string; type: "confirm_save_job"; payload: { job: JobPostingInput; duplicateOf: string | null } }
+JobPostingInput = Omit<JobPosting, "id" | "createdAt" | "updatedAt">
+```
+
+Reglas: un solo run activo por conversación (`409 CONVERSATION_BUSY`). Si hay un `pendingInterrupt` y el usuario envía un mensaje nuevo, el interrupt se resuelve como `reject` automáticamente antes de procesar el mensaje.
+
+## Email (Gmail vía MCP)
+
+| Método | Ruta | Body / Respuesta |
+|---|---|---|
+| GET | `/email/capabilities` | `{ gmailConnected, canSend, canCreateDraft, supportsAttachments, maxAttachmentMb }` |
+| POST | `/email/drafts` | `EmailRequest` → `{ draftId, viewUrl }` (la UI abre `viewUrl` en pestaña nueva) |
+| POST | `/email/send` | `EmailRequest` + header `Idempotency-Key: <uuid>` → `{ messageId, threadId }` |
+
+`EmailRequest`: `{ to: string[] (1..5, emails válidos), cc?: string[], subject: string (1..200), body: string (1..20000), attachmentDocumentIds?: string[] (solo KnowledgeDocument propios con mimeType PDF), conversationId?: string, messageId?: string }`
+
+Si `/email/send` recibe `conversationId` + `messageId`, tras enviar actualiza el estado del thread (`graph.aupdate_state`) añadiendo `artifacts.emailSent` a ese mensaje, para que al recargar la tarjeta aparezca como enviada.
+
+## Health
+
+`GET /health/live` → 200 siempre. `GET /health/ready` → 200 si DB y extensión `vector` responden; si no, 503.

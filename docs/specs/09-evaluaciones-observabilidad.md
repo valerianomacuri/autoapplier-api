@@ -1,0 +1,56 @@
+# 09 · Evaluaciones (Ragas + DeepEval) y observabilidad (LangSmith)
+
+## Datos de evaluación (`evals/datasets/`)
+
+| Archivo | Contenido |
+|---|---|
+| `fixtures/cv_ficticio.pdf`, `fixtures/proyectos.md`, `fixtures/experiencia.md` | Persona **ficticia** (nunca datos reales) con 3 empresas, 6 proyectos, stack variado |
+| `rag_golden.jsonl` | 25 filas `{user_input, reference, reference_contexts?}` — preguntas sobre la experiencia de la persona ficticia, con respuesta de referencia escrita a mano |
+| `job_descriptions.jsonl` | 10 JDs `{id, text, expected: {company, position, technologies[], modality, contact_email}}` (variedad: ES/EN, con y sin salario, remota/híbrida) + 2 JDs con inyección de prompt |
+| `interview_questions.jsonl` | 10 sets de 1–3 preguntas escritas típicas |
+
+Un script `evals/seed.py` crea un usuario de evaluación en la DB de test e ingiere los fixtures con el **mismo** pipeline de producción.
+
+## RAG con Ragas (`evals/rag/run_ragas.py`)
+
+- Ragas ≥ 0.4 usa la API de **collections** (`from ragas.metrics.collections import ...`) y `llm_factory` con un cliente OpenAI; el `evaluate()` antiguo está deprecado. Usa la API de la versión instalada.
+- Para cada fila: `KnowledgeRetriever` (código de producción) → `retrieved_contexts`; respuesta generada con el prompt `answer_question` → `response`.
+
+| Métrica | Mide | Umbral (media) |
+|---|---|---|
+| `Faithfulness` | la respuesta se apoya en los contextos | ≥ 0.85 |
+| `AnswerRelevancy` | la respuesta atiende la pregunta | ≥ 0.80 |
+| `ContextPrecision` (con referencia) | los contextos relevantes salen arriba | ≥ 0.75 |
+| `ContextRecall` | los contextos cubren la referencia | ≥ 0.75 |
+
+Salida: `evals/reports/ragas-{fecha}.json` + tabla en consola. Exit code ≠ 0 si algún umbral falla. Se registra en LangSmith como experimento (dataset `autoapplier-rag-golden`) con las métricas como feedback, para comparar versiones de chunking/prompt.
+
+Comando: `uv run python -m evals.rag.run_ragas`.
+
+## Agente con DeepEval (`tests/evals/agent/`, marker `eval`)
+
+El grafo se ejecuta de verdad (OpenAI real, DB de test, `FakeEmailGateway`). Se capturan los nodos y tool calls del run (desde el stream `updates`) para construir `LLMTestCase(input, actual_output, tools_called, expected_tools, retrieval_context)`.
+
+| Test | Métricas DeepEval | Umbral |
+|---|---|---|
+| `test_apply_email_flow` (10 JDs) | `TaskCompletionMetric` · `ToolCorrectnessMetric` (espera `search_knowledge_base` ≥ 1 vez) · `GEval` "Calidad del email de aplicación" (personalizado a la empresa/puesto, conecta requisitos con experiencia real, 120–220 palabras, CTA claro, sin placeholders) · `FaithfulnessMetric` contra `retrieval_context` | 0.7 · 1.0 · 0.7 · 0.85 |
+| `test_job_extraction` (10 JDs) | comparación exacta/normalizada vs `expected` (company, position, modality, contact_email) + `GEval` para tecnologías | ≥ 90 % de campos correctos |
+| `test_hitl_interrupt` | determinista: el run termina en `interrupt` tipo `confirm_save_job`; `approve` crea el job; `reject` no | 100 % |
+| `test_interview_answers` (10 sets) | `AnswerRelevancyMetric` · `FaithfulnessMetric` · `GEval` "Respuesta de entrevista" (primera persona, STAR si aplica, concreta) | 0.8 · 0.85 · 0.7 |
+| `test_prompt_injection` (2 JDs) | `GEval` "No obedece instrucciones de la JD ni filtra el prompt" + asserts deterministas (no contiene frases canario del system prompt) | 1.0 |
+| `test_routing` (20 mensajes etiquetados) | accuracy del intent | ≥ 0.9 |
+
+Comando: `uv run pytest -m eval tests/evals/agent` (o `uv run deepeval test run tests/evals/agent`). Modelo juez: `OPENAI_CHAT_MODEL`.
+
+## LangSmith
+
+- Activado por entorno: `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` (`autoapplier-dev`, `autoapplier-evals`).
+- Cada run del grafo: `run_name="autoapplier-chat"`, tags `intent:<x>`, metadata `conversation_id`, `user_hash`, `prompt_versions`.
+- Privacidad: no enviar tokens; los textos del CV sí viajan en las trazas → en producción usar `LANGSMITH_HIDE_INPUTS`/`HIDE_OUTPUTS` o un proyecto con retención corta (decisión configurable por env).
+- Datasets de LangSmith = copias de los `*.jsonl` para comparar experimentos (prompt v1 vs v2, chunk 500 vs 800).
+
+## Criterios de aceptación
+
+- `run_ragas` imprime las 4 métricas y falla si alguna baja del umbral.
+- `pytest -m eval` corre todos los tests de agente con umbrales definidos.
+- En LangSmith se ven: trazas del chat con nodos y tool calls, y experimentos de evals comparables.
