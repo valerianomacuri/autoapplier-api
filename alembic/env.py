@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from autoapplier.infrastructure.config.settings import get_settings
+from autoapplier.infrastructure.db import models  # noqa: F401  (registra tablas en Base.metadata)
 from autoapplier.infrastructure.db.models.base import Base
 
 config = context.config

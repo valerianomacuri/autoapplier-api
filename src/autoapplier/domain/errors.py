@@ -28,6 +28,11 @@ class Unauthenticated(DomainError):
     default_message = "No autenticado"
 
 
+class TokenExpired(Unauthenticated):
+    code = "TOKEN_EXPIRED"
+    default_message = "El token ha expirado"
+
+
 class Forbidden(DomainError):
     code = "FORBIDDEN"
     default_message = "No tienes permiso para esta acción"
@@ -41,6 +46,11 @@ class NotFound(DomainError):
 class Conflict(DomainError):
     code = "CONFLICT"
     default_message = "Conflicto con el estado actual"
+
+
+class LastAdmin(Conflict):
+    code = "LAST_ADMIN"
+    default_message = "No puedes dejar el sistema sin administradores"
 
 
 class FileTooLarge(DomainError):

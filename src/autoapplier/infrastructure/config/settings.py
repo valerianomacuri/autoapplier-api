@@ -44,6 +44,14 @@ class Settings(BaseSettings):
     max_upload_mb: int = 10
 
     @property
+    def admin_emails_list(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.app_env != "dev"
+
+    @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 

@@ -11,7 +11,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - `tests/architecture/test_layers.py`.
 - **Acepta:** `docker compose up -d db && uv run alembic upgrade head && uv run fastapi dev …` → `/health/ready` 200; ruff y pytest en verde.
 
-## B1 · Auth + RBAC `[ ]`
+## B1 · Auth + RBAC `[x]`
 - Entidad `User`, `Role`, permisos; tablas `users`, `refresh_tokens`, `google_credentials`.
 - Google OAuth (login/callback con state+PKCE), JWT access, refresh rotatorio, logout, `/auth/me`, `ADMIN_EMAILS`.
 - `get_current_user`, `require_permission`; `/admin/users` (GET, PATCH) con regla `LAST_ADMIN`.

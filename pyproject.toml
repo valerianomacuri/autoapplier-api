@@ -8,10 +8,15 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "cryptography>=50.0.2",
     "fastapi[standard]>=0.165.0",
+    "google-auth>=2.63.1",
+    "httpx>=0.29.0",
     "pgvector>=0.5.1",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
+    "requests>=2.34.2",
     "sqlalchemy[asyncio]>=2.1.9",
 ]
 
