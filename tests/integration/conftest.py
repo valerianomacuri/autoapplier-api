@@ -13,6 +13,7 @@ import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from tests.fake_llm import FakeLlm
 
 from autoapplier.application.dto.jobs import JobPostingInput
 from autoapplier.application.ports.auth import GoogleIdentity
@@ -96,7 +97,12 @@ def fake_google() -> FakeGoogle:
 
 
 @pytest.fixture
-async def app(fake_google: FakeGoogle, tmp_path):
+def fake_llm() -> FakeLlm:
+    return FakeLlm()
+
+
+@pytest.fixture
+async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, tmp_path):
     base = Settings()
     settings = base.model_copy(
         update={
@@ -109,7 +115,7 @@ async def app(fake_google: FakeGoogle, tmp_path):
             "min_score": 0.0,
         }
     )
-    application = create_app(settings, google=fake_google, embedder=FakeEmbedder())
+    application = create_app(settings, google=fake_google, embedder=FakeEmbedder(), llm=fake_llm)
     async with application.router.lifespan_context(application):
         async with application.state.engine.begin() as conn:
             await conn.execute(text("TRUNCATE users CASCADE"))

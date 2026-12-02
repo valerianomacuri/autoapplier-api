@@ -31,7 +31,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - Upload, ingesta en background, parsers, chunker, embedder, `PgVectorStore` con HNSW, MMR, `KnowledgeRetriever`.
 - **Acepta:** criterios de `06-rag.md`; test de aislamiento de búsqueda.
 
-## B5 · Agente LangGraph + chat SSE + HITL `[ ]`
+## B5 · Agente LangGraph + chat SSE + HITL `[x]`
 - Deps: `langgraph langgraph-checkpoint-postgres`.
 - Prompts versionados, `context.py`, estado, nodos, grafo, checkpointer, runner con SSE, endpoints `/chat/*`.
 - Router, extracción, research (tool-calling), draft_email, answer_questions, validate_output (de momento solo formato), confirm_save_job (interrupt) + save_job, revise, help.

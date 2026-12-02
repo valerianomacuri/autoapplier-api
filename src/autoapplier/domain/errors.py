@@ -53,6 +53,16 @@ class LastAdmin(Conflict):
     default_message = "No puedes dejar el sistema sin administradores"
 
 
+class ConversationBusy(Conflict):
+    code = "CONVERSATION_BUSY"
+    default_message = "La conversación ya tiene un run activo"
+
+
+class NoPendingInterrupt(Conflict):
+    code = "NO_PENDING_INTERRUPT"
+    default_message = "No hay ninguna confirmación pendiente con ese id"
+
+
 class FileTooLarge(DomainError):
     code = "FILE_TOO_LARGE"
     default_message = "Archivo demasiado grande"

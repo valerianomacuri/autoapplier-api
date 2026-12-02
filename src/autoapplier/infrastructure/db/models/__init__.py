@@ -1,4 +1,5 @@
 from autoapplier.infrastructure.db.models.application_day import ApplicationDayModel
+from autoapplier.infrastructure.db.models.conversation import ConversationModel
 from autoapplier.infrastructure.db.models.interview import InterviewModel
 from autoapplier.infrastructure.db.models.job_posting import JobPostingModel
 from autoapplier.infrastructure.db.models.knowledge import (
@@ -13,6 +14,7 @@ from autoapplier.infrastructure.db.models.user import (
 
 __all__ = [
     "ApplicationDayModel",
+    "ConversationModel",
     "DocumentChunkModel",
     "GoogleCredentialModel",
     "InterviewModel",

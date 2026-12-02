@@ -151,6 +151,28 @@ class SqlJobPostingRepository:
         )
         return [_to_entity(m) for m in rows], total
 
+    async def find_duplicate(
+        self, user_id: UUID, *, company: str, position: str, url: str | None
+    ) -> JobPosting | None:
+        match = (func.lower(func.trim(JobPostingModel.company)) == company.strip().lower()) & (
+            func.lower(func.trim(JobPostingModel.position)) == position.strip().lower()
+        )
+        if url and url.strip():
+            match = match | (JobPostingModel.url == url.strip())
+        m = (
+            (
+                await self._s.execute(
+                    select(JobPostingModel)
+                    .where(JobPostingModel.user_id == user_id, match)
+                    .order_by(JobPostingModel.created_at)
+                    .limit(1)
+                )
+            )
+            .scalars()
+            .first()
+        )
+        return _to_entity(m) if m else None
+
     async def list_companies(self, user_id: UUID) -> list[str]:
         rows = await self._s.execute(
             select(JobPostingModel.company)

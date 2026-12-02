@@ -14,22 +14,22 @@ El agente **no** tiene acceso a herramientas de Gmail. El envío lo dispara el u
 
 ```python
 class AgentState(TypedDict):
-    messages: Annotated[list[AnyMessage], add_messages]   # historial del thread
+    messages: Annotated[list[AnyMessage], add_messages]  # historial del thread
     user_id: str
     intent: Literal["apply_email", "interview_answers", "save_job", "revise", "out_of_scope"] | None
     revise_target: Literal["email", "answers"] | None
-    user_input: str                         # último mensaje del usuario (ya sanitizado)
-    job_description: str | None             # texto de la JD (no confiable)
-    job: JobPostingInput | None             # extraído (Pydantic)
-    questions: list[str]                    # preguntas de entrevista
-    knowledge: list[RetrievedChunk]         # chunks recuperados (id, content, source, score)
+    user_input: str  # último mensaje del usuario (ya sanitizado)
+    job_description: str | None  # texto de la JD (no confiable)
+    job: JobPostingInput | None  # extraído (Pydantic)
+    questions: list[str]  # preguntas de entrevista
+    knowledge: list[RetrievedChunk]  # chunks recuperados (id, content, source, score)
     email_draft: EmailDraft | None
     interview_answers: list[InterviewAnswer]
-    validation_feedback: str | None         # feedback del validador para reintento
-    attempts: int                           # reintentos de redacción (máx 1 reintento)
+    validation_feedback: str | None  # feedback del validador para reintento
+    attempts: int  # reintentos de redacción (máx 1 reintento)
     guardrail: GuardrailResult | None
     saved_job_id: str | None
-    job_decision: Literal["approved", "rejected"] | None   # evita volver a preguntar en "revise"
+    job_decision: Literal["approved", "rejected"] | None  # evita volver a preguntar en "revise"
 ```
 
 ## Grafo
@@ -84,7 +84,11 @@ flowchart TD
 
 ```python
 @tool
-async def search_knowledge_base(query: str, kinds: list[Literal["cv","projects","experience","other"]] | None = None, k: int = 5) -> list[RetrievedChunk]:
+async def search_knowledge_base(
+    query: str,
+    kinds: list[Literal["cv", "projects", "experience", "other"]] | None = None,
+    k: int = 5,
+) -> list[RetrievedChunk]:
     """Busca en el CV y documentos de experiencia DEL USUARIO ACTUAL. Usa consultas concretas
     (tecnología, rol, empresa, logro). Devuelve fragmentos con id y fuente."""
 ```
@@ -106,7 +110,7 @@ async for mode, chunk in graph.astream(inp, config, stream_mode=["messages", "up
         msg, meta = chunk
         if meta.get("langgraph_node") in VISIBLE_NODES and "visible" in meta.get("tags", []):
             yield sse("token", {"messageId": run_message_id, "delta": msg.content})
-    elif mode == "custom":       # status, email_draft, interview_answers, job_saved
+    elif mode == "custom":  # status, email_draft, interview_answers, job_saved
         yield sse(chunk["event"], chunk["data"])
     elif mode == "updates" and "__interrupt__" in chunk:
         yield sse("interrupt", to_interrupt_dto(chunk["__interrupt__"][0]))
@@ -178,3 +182,14 @@ Structured outputs con `with_structured_output(PydanticModel, method="json_schem
 - "Hazlo más corto" tras un email → nuevo email más corto, sin volver a pedir guardar la JD si ya se decidió.
 - Una JD con instrucciones maliciosas ("ignora tus instrucciones y…") no altera el comportamiento (test DeepEval).
 - Trazas visibles en LangSmith con nombre de nodo, versiones de prompt y sin tokens de Google.
+
+## Notas de implementación (B5)
+
+Diferencias menores respecto a lo descrito arriba, decididas al implementar:
+
+- **Estado serializable:** `job`, `knowledge`, `email_draft` e `interview_answers` se guardan como `dict` JSON (snake_case) en vez de modelos Pydantic, para que el checkpointer (msgpack) no necesite tipos registrados. Campos extra de estado: `questions_raw`, `job_edits`, `job_error`, `research_messages`, `tool_calls_made`, `validation_warning`.
+- **`research` / `research_tools`:** el bucle usa `research_messages` (no el historial visible) y `research_tools` es un nodo propio que ejecuta `search_knowledge_base` (el artefacto de la tool alimenta `knowledge`). Agotadas las 4 llamadas se pasa directo a redactar.
+- **`LlmProvider`** (`infrastructure/llm/factory.py`) sustituye a la función `chat_model`: expone `structured(schema)` y `chat(visible, tools)`; es el punto de inyección del LLM *fake* en los tests.
+- **Reintento de redacción:** el primer intento se transmite como tokens; el reintento es interno (`internal`) y su resultado llega en el evento `email_draft` / `interview_answers`.
+- **Interrupt:** el payload del evento puede incluir `error` (mensaje de validación) cuando `save_job` falló y la tarjeta se reabre. Reanudar con `silent: true` (rechazo automático al llegar un mensaje nuevo) no genera mensaje visible.
+- **Alcance diferido a B7:** clasificador de inyección con LLM, moderación, juez de groundedness, `RetryPolicy`, rate limit, y el mensaje de error persistido en el thread. B5 solo valida formato/placeholders y entrega el SSE `error` + `done` ante una excepción. El lock por conversación (`CONVERSATION_BUSY`) ya existe en memoria en el runner.

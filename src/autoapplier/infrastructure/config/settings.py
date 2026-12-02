@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     openai_timeout_s: int = 60
     openai_max_retries: int = 3
 
+    agent_max_tool_calls: int = 4  # llamadas a search_knowledge_base por run
+    agent_recursion_limit: int = 25
+
     gmail_mcp_url: str = "https://gmailmcp.googleapis.com/mcp/v1"
 
     langsmith_tracing: bool = False

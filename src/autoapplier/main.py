@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -6,6 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from autoapplier.application.ports.auth import Clock, GoogleIdentityProvider
 from autoapplier.application.ports.knowledge import Embedder
+from autoapplier.infrastructure.agent.checkpointer import create_checkpointer
+from autoapplier.infrastructure.agent.deps import AgentDeps
+from autoapplier.infrastructure.agent.graph import PROMPT_VERSIONS, build_graph
+from autoapplier.infrastructure.agent.runner import LangGraphAgentRunner
 from autoapplier.infrastructure.auth.clock import SystemClock
 from autoapplier.infrastructure.auth.fernet_cipher import FernetCipher
 from autoapplier.infrastructure.auth.google_oauth import GoogleOAuthProvider
@@ -18,20 +23,25 @@ from autoapplier.infrastructure.http.routers import (
     admin,
     applications,
     auth,
+    chat,
     dashboard,
     health,
     interviews,
     jobs,
     knowledge,
 )
+from autoapplier.infrastructure.llm.factory import LlmProvider, OpenAiLlmProvider
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
+from autoapplier.infrastructure.observability.tracing import configure_tracing
 from autoapplier.infrastructure.rag.chunker import TiktokenChunker
 from autoapplier.infrastructure.rag.embedder import OpenAIEmbedder
 from autoapplier.infrastructure.rag.parsers import DefaultDocumentParser
 from autoapplier.infrastructure.storage.local_file_storage import LocalFileStorage
 
 API_PREFIX = "/api/v1"
+
+logger = logging.getLogger(__name__)
 
 
 def create_app(
@@ -40,16 +50,43 @@ def create_app(
     google: GoogleIdentityProvider | None = None,
     clock: Clock | None = None,
     embedder: Embedder | None = None,
+    llm: LlmProvider | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
+    configure_tracing(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine = create_engine(settings.database_url)
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
+        # checkpointer + grafo: se crean una sola vez. Si la DB no responde al arrancar, la app
+        # sigue levantando (`/health/ready` responde 503) y el chat falla hasta reiniciar.
+        try:
+            checkpointer, pool = await create_checkpointer(settings.database_url)
+        except Exception:
+            logger.exception("checkpointer no disponible: el chat no funcionará")
+            checkpointer, pool = None, None
+        graph = build_graph(
+            AgentDeps(
+                llm=llm or OpenAiLlmProvider(settings),
+                sessionmaker=app.state.sessionmaker,
+                embedder=app.state.embedder,
+                clock=app.state.clock,
+                settings=settings,
+            ),
+            checkpointer,
+        )
+        app.state.agent = LangGraphAgentRunner(
+            graph,
+            clock=app.state.clock,
+            recursion_limit=settings.agent_recursion_limit,
+            prompt_versions=PROMPT_VERSIONS,
+        )
         yield
+        if pool is not None:
+            await pool.close()
         await engine.dispose()
 
     app = FastAPI(title="Auto-Applier API", lifespan=lifespan)
@@ -93,6 +130,7 @@ def create_app(
     app.include_router(interviews.router, prefix=API_PREFIX)
     app.include_router(dashboard.router, prefix=API_PREFIX)
     app.include_router(knowledge.router, prefix=API_PREFIX)
+    app.include_router(chat.router, prefix=API_PREFIX)
     return app
 
 

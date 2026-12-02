@@ -1,0 +1,65 @@
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from pydantic import Field
+
+from autoapplier.domain.entities.conversation import Conversation
+from autoapplier.infrastructure.http.schemas.auth import CamelModel
+from autoapplier.infrastructure.http.schemas.jobs import JobPatch
+
+MAX_MESSAGE_CHARS = 60_000  # el guardrail bloquea con explicación > 30 000
+
+
+class ConversationOut(CamelModel):
+    id: UUID
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_domain(cls, c: Conversation) -> "ConversationOut":
+        return cls(id=c.id, title=c.title, created_at=c.created_at, updated_at=c.updated_at)
+
+
+class RenameConversationBody(CamelModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class SendMessageBody(CamelModel):
+    content: str = Field(min_length=1, max_length=MAX_MESSAGE_CHARS)
+
+
+class JobEdits(JobPatch):
+    """`Partial<JobPostingInput>` del contrato; reutiliza los campos de `JobPatch`."""
+
+    def to_state_edits(self) -> dict[str, Any]:
+        """Solo lo enviado, en snake_case y JSON-friendly (el estado del grafo es serializable).
+        `null` en un campo requerido se ignora (igual que en PATCH /jobs)."""
+        dumped = self.model_dump(mode="json", exclude_unset=True)
+        return {k: v for k, v in dumped.items() if not (v is None and k in self._NOT_NULLABLE)}
+
+
+class ResumeBody(CamelModel):
+    interrupt_id: str = Field(min_length=1, max_length=200)
+    decision: Literal["approve", "reject"]
+    edits: JobEdits | None = None
+
+
+class ChatMessageOut(CamelModel):
+    id: str
+    role: Literal["user", "assistant"]
+    content: str
+    created_at: str | None = None
+    artifacts: dict[str, Any] | None = None
+
+
+class InterruptOut(CamelModel):
+    id: str
+    type: Literal["confirm_save_job"]
+    payload: dict[str, Any]
+
+
+class HistoryOut(CamelModel):
+    messages: list[ChatMessageOut]
+    pending_interrupt: InterruptOut | None

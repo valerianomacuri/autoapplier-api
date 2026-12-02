@@ -15,6 +15,14 @@ from autoapplier.application.use_cases.auth.authenticate import AuthenticateAcce
 from autoapplier.application.use_cases.auth.login_with_google import LoginWithGoogle
 from autoapplier.application.use_cases.auth.logout import Logout
 from autoapplier.application.use_cases.auth.refresh_session import RefreshSession
+from autoapplier.application.use_cases.chat.conversations import (
+    CreateConversation,
+    DeleteConversation,
+    GetHistory,
+    ListConversations,
+    RenameConversation,
+)
+from autoapplier.application.use_cases.chat.run_agent import ResumeConversation, SendMessage
 from autoapplier.application.use_cases.dashboard.get_series import GetDashboardSeries
 from autoapplier.application.use_cases.dashboard.get_summary import GetDashboardSummary
 from autoapplier.application.use_cases.interviews.create_interview import CreateInterview
@@ -42,6 +50,9 @@ from autoapplier.infrastructure.db.repositories.auth_repositories import (
     SqlRefreshTokenRepository,
     SqlUnitOfWork,
     SqlUserRepository,
+)
+from autoapplier.infrastructure.db.repositories.conversation_repository import (
+    SqlConversationRepository,
 )
 from autoapplier.infrastructure.db.repositories.dashboard_repository import (
     SqlDashboardRepository,
@@ -321,4 +332,79 @@ def get_search_knowledge(
         vectors=PgVectorStore(
             session, min_score=s.settings.min_score, mmr_lambda=s.settings.mmr_lambda
         ),
+    )
+
+
+# --- B5: chat / agente ------------------------------------------------------------------------
+
+
+def get_create_conversation(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> CreateConversation:
+    return CreateConversation(
+        conversations=SqlConversationRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_list_conversations(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> ListConversations:
+    return ListConversations(conversations=SqlConversationRepository(session))
+
+
+def get_rename_conversation(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> RenameConversation:
+    return RenameConversation(
+        conversations=SqlConversationRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_delete_conversation(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> DeleteConversation:
+    return DeleteConversation(
+        conversations=SqlConversationRepository(session),
+        agent=request.app.state.agent,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_get_history(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> GetHistory:
+    return GetHistory(
+        conversations=SqlConversationRepository(session), agent=request.app.state.agent
+    )
+
+
+def get_send_message(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> SendMessage:
+    return SendMessage(
+        conversations=SqlConversationRepository(session),
+        agent=request.app.state.agent,
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_resume_conversation(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> ResumeConversation:
+    return ResumeConversation(
+        conversations=SqlConversationRepository(session),
+        agent=request.app.state.agent,
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
     )

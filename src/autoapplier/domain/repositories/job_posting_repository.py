@@ -26,3 +26,9 @@ class JobPostingRepository(Protocol):
     ) -> tuple[list[JobPosting], int]: ...
 
     async def list_companies(self, user_id: UUID) -> list[str]: ...
+
+    async def find_duplicate(
+        self, user_id: UUID, *, company: str, position: str, url: str | None
+    ) -> JobPosting | None:
+        """Misma `url`, o misma `company`+`position` (sin distinguir mayúsculas ni espacios)."""
+        ...

@@ -1,0 +1,47 @@
+"""Modelos Pydantic de las salidas estructuradas del LLM.
+
+Compatibles con `strict=True` de OpenAI: todos los campos son requeridos (los opcionales son
+`| None` sin valor por defecto).
+"""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+Intent = Literal["apply_email", "interview_answers", "save_job", "revise", "out_of_scope"]
+
+
+class RouteDecision(BaseModel):
+    intent: Intent
+    revise_target: Literal["email", "answers"] | None
+    job_description: str | None = Field(
+        description="Texto de la oferta de trabajo si el mensaje contiene una, tal cual."
+    )
+    questions_raw: str | None = Field(
+        description="Texto con las preguntas de entrevista si el mensaje las contiene."
+    )
+    confidence: float = Field(ge=0, le=1)
+
+
+class ExtractedSalary(BaseModel):
+    min: float | None
+    max: float | None
+    currency: str | None = Field(description="Código ISO 4217 (USD, EUR, PEN…) si es explícito.")
+    period: Literal["year", "month", "hour"] | None
+    raw: str | None = Field(description="Texto literal del salario en la oferta.")
+
+
+class ExtractedJob(BaseModel):
+    company: str
+    position: str
+    technologies: list[str]
+    modality: Literal["remote", "hybrid", "onsite", "unknown"]
+    location: str | None
+    seniority: str | None
+    salary: ExtractedSalary | None
+    contact_email: str | None
+    url: str | None
+
+
+class QuestionList(BaseModel):
+    questions: list[str]
