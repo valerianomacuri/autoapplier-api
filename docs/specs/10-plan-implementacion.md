@@ -17,7 +17,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - `get_current_user`, `require_permission`; `/admin/users` (GET, PATCH) con regla `LAST_ADMIN`.
 - **Acepta:** tests de `03-auth-rbac.md`; login real funciona desde el navegador apuntando a la API.
 
-## B2 · Posiciones, aplicaciones, entrevistas (CRUD) `[ ]`
+## B2 · Posiciones, aplicaciones, entrevistas (CRUD) `[x]`
 - Entidades + VOs + repos + casos de uso + routers de `/jobs` (sin POST), `/applications/days`, `/interviews`, `/jobs/companies`.
 - Para poder probar `/jobs` antes del agente: fixture/seed de test que usa el caso de uso `SaveJobPosting`.
 - **Acepta:** tests de integración de cada endpoint (incluye aislamiento entre usuarios y reglas de `ApplicationDay`).

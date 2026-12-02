@@ -13,7 +13,14 @@ from autoapplier.infrastructure.config.settings import Settings, get_settings
 from autoapplier.infrastructure.db.engine import create_engine
 from autoapplier.infrastructure.db.session import create_sessionmaker
 from autoapplier.infrastructure.http.error_handlers import register_error_handlers
-from autoapplier.infrastructure.http.routers import admin, auth, health
+from autoapplier.infrastructure.http.routers import (
+    admin,
+    applications,
+    auth,
+    health,
+    interviews,
+    jobs,
+)
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
 
@@ -63,6 +70,9 @@ def create_app(
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)
     app.include_router(admin.router, prefix=API_PREFIX)
+    app.include_router(jobs.router, prefix=API_PREFIX)
+    app.include_router(applications.router, prefix=API_PREFIX)
+    app.include_router(interviews.router, prefix=API_PREFIX)
     return app
 
 

@@ -4,14 +4,20 @@ import sys
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs, urlparse
+from uuid import UUID
 
 import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
+from autoapplier.application.dto.jobs import JobPostingInput
 from autoapplier.application.ports.auth import GoogleIdentity
+from autoapplier.application.use_cases.jobs.save_job_posting import SaveJobPosting
+from autoapplier.domain.entities.job_posting import JobPosting
 from autoapplier.infrastructure.config.settings import Settings
+from autoapplier.infrastructure.db.repositories.auth_repositories import SqlUnitOfWork
+from autoapplier.infrastructure.db.repositories.job_repository import SqlJobPostingRepository
 from autoapplier.main import create_app
 
 ADMIN_EMAIL = "boss@example.com"
@@ -107,6 +113,28 @@ async def login(client: AsyncClient, google: FakeGoogle, ident: GoogleIdentity) 
 
 def bearer(session: dict) -> dict[str, str]:
     return {"Authorization": f"Bearer {session['accessToken']}"}
+
+
+@pytest.fixture
+def seed_job(app):
+    """Crea una JD para un usuario con el caso de uso SaveJobPosting (no hay POST /jobs)."""
+
+    async def make(user_id: str, **overrides) -> JobPosting:
+        data = {
+            "company": "Acme",
+            "position": "Backend Engineer",
+            "raw_description": "Descripción original",
+            "technologies": ["Python", "FastAPI"],
+        } | overrides
+        async with app.state.sessionmaker() as session:
+            use_case = SaveJobPosting(
+                jobs=SqlJobPostingRepository(session),
+                clock=app.state.clock,
+                uow=SqlUnitOfWork(session),
+            )
+            return await use_case.execute(UUID(user_id), JobPostingInput(**data))
+
+    return make
 
 
 @pytest.fixture

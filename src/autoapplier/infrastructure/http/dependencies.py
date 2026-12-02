@@ -7,19 +7,39 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from autoapplier.application.dto.auth import UserView
 from autoapplier.application.use_cases.admin.change_user_role import ChangeUser
 from autoapplier.application.use_cases.admin.list_users import ListUsers
+from autoapplier.application.use_cases.applications.add_applications import AddApplications
+from autoapplier.application.use_cases.applications.delete_day import DeleteDay
+from autoapplier.application.use_cases.applications.list_days import ListDays
+from autoapplier.application.use_cases.applications.set_day_count import SetDayCount
 from autoapplier.application.use_cases.auth.authenticate import AuthenticateAccessToken
 from autoapplier.application.use_cases.auth.login_with_google import LoginWithGoogle
 from autoapplier.application.use_cases.auth.logout import Logout
 from autoapplier.application.use_cases.auth.refresh_session import RefreshSession
+from autoapplier.application.use_cases.interviews.create_interview import CreateInterview
+from autoapplier.application.use_cases.interviews.delete_interview import DeleteInterview
+from autoapplier.application.use_cases.interviews.list_interviews import ListInterviews
+from autoapplier.application.use_cases.interviews.update_interview import UpdateInterview
+from autoapplier.application.use_cases.jobs.delete_job import DeleteJob
+from autoapplier.application.use_cases.jobs.get_job import GetJob
+from autoapplier.application.use_cases.jobs.list_companies import ListCompanies
+from autoapplier.application.use_cases.jobs.list_jobs import ListJobs
+from autoapplier.application.use_cases.jobs.update_job import UpdateJob
 from autoapplier.domain.errors import Forbidden, Unauthenticated
 from autoapplier.domain.value_objects.role import Permission, has_permission
 from autoapplier.infrastructure.config.settings import Settings
+from autoapplier.infrastructure.db.repositories.application_repository import (
+    SqlApplicationDayRepository,
+)
 from autoapplier.infrastructure.db.repositories.auth_repositories import (
     SqlGoogleCredentialRepository,
     SqlRefreshTokenRepository,
     SqlUnitOfWork,
     SqlUserRepository,
 )
+from autoapplier.infrastructure.db.repositories.interview_repository import (
+    SqlInterviewRepository,
+)
+from autoapplier.infrastructure.db.repositories.job_repository import SqlJobPostingRepository
 from autoapplier.infrastructure.db.session import get_session
 
 _bearer = HTTPBearer(auto_error=False)
@@ -119,3 +139,100 @@ def get_change_user(session: AsyncSession = Depends(get_session)) -> ChangeUser:
         credentials=SqlGoogleCredentialRepository(session),
         uow=SqlUnitOfWork(session),
     )
+
+
+# --- B2: jobs, applications, interviews -------------------------------------------------------
+
+
+def get_list_jobs(session: AsyncSession = Depends(get_session)) -> ListJobs:  # noqa: B008
+    return ListJobs(jobs=SqlJobPostingRepository(session))
+
+
+def get_get_job(session: AsyncSession = Depends(get_session)) -> GetJob:  # noqa: B008
+    return GetJob(jobs=SqlJobPostingRepository(session))
+
+
+def get_update_job(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> UpdateJob:
+    return UpdateJob(
+        jobs=SqlJobPostingRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_delete_job(session: AsyncSession = Depends(get_session)) -> DeleteJob:  # noqa: B008
+    return DeleteJob(jobs=SqlJobPostingRepository(session), uow=SqlUnitOfWork(session))
+
+
+def get_list_companies(session: AsyncSession = Depends(get_session)) -> ListCompanies:  # noqa: B008
+    return ListCompanies(jobs=SqlJobPostingRepository(session))
+
+
+def get_list_days(session: AsyncSession = Depends(get_session)) -> ListDays:  # noqa: B008
+    return ListDays(days=SqlApplicationDayRepository(session))
+
+
+def get_add_applications(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> AddApplications:
+    return AddApplications(
+        days=SqlApplicationDayRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_set_day_count(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> SetDayCount:
+    return SetDayCount(
+        days=SqlApplicationDayRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_delete_day(session: AsyncSession = Depends(get_session)) -> DeleteDay:  # noqa: B008
+    return DeleteDay(days=SqlApplicationDayRepository(session), uow=SqlUnitOfWork(session))
+
+
+def get_list_interviews(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> ListInterviews:
+    return ListInterviews(interviews=SqlInterviewRepository(session), clock=request.app.state.clock)
+
+
+def get_create_interview(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> CreateInterview:
+    return CreateInterview(
+        interviews=SqlInterviewRepository(session),
+        jobs=SqlJobPostingRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_update_interview(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> UpdateInterview:
+    return UpdateInterview(
+        interviews=SqlInterviewRepository(session),
+        jobs=SqlJobPostingRepository(session),
+        clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_delete_interview(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> DeleteInterview:
+    return DeleteInterview(interviews=SqlInterviewRepository(session), uow=SqlUnitOfWork(session))
