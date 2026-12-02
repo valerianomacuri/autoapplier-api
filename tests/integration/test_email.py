@@ -79,7 +79,7 @@ async def test_capabilities_without_gmail_connection(client, fake_google, new_cl
     assert not (body["supportsAttachments"])
 
 
-async def test_capabilities_degrade_when_mcp_is_down(client, fake_google, new_client, fake_email):
+async def test_capabilities_degrade_when_gateway_fails(client, fake_google, new_client, fake_email):
     a, _ = await _two_users(fake_google, new_client)
 
     async def down(user_id):

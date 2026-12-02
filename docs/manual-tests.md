@@ -2,14 +2,14 @@
 
 Pruebas que requieren servicios reales y no corren en CI. Se ejecutan con una **cuenta de Google de pruebas**, nunca con la personal.
 
-## B6 · Gmail vía MCP (borrador, envío, adjunto PDF)
+## B6 · Gmail API (borrador, envío, adjunto PDF)
 
 ### Prerrequisitos (una sola vez)
 
 1. En el proyecto de Google Cloud del cliente OAuth:
-   - `gcloud services enable gmail.googleapis.com gmailmcp.googleapis.com`
+   - `gcloud services enable gmail.googleapis.com`
    - Pantalla de consentimiento: añadir el scope `https://www.googleapis.com/auth/gmail.compose` y la cuenta de pruebas como usuario de prueba.
-2. `.env` con `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `FERNET_KEY`, `JWT_SECRET` y `GMAIL_MCP_URL=https://gmailmcp.googleapis.com/mcp/v1`.
+2. `.env` con `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `FERNET_KEY` y `JWT_SECRET`.
 3. `docker compose up -d db && uv run alembic upgrade head && uv run fastapi dev src/autoapplier/main.py`.
 4. Iniciar sesión **con la cuenta de pruebas** desde el navegador (`GET /api/v1/auth/google/login`) y aceptar el scope de Gmail. Si la cuenta ya había iniciado sesión antes sin ese scope, revocar el acceso en <https://myaccount.google.com/permissions> y repetir (el login pide `prompt=consent` cuando falta el refresh token).
 5. Obtener un access token de la API (`POST /api/v1/auth/refresh` con la cookie) y exportarlo: `TOKEN=<accessToken>`.
@@ -22,7 +22,7 @@ Las llamadas usan `API=http://localhost:8000/api/v1`.
 curl -s $API/email/capabilities -H "Authorization: Bearer $TOKEN"
 ```
 
-**Esperado:** `gmailConnected: true`, `canCreateDraft: true`, `canSend: true`. `supportsAttachments` refleja el `inputSchema` real de `create_draft` (si es `false`, saltar el paso 4).
+**Esperado:** `gmailConnected: true`, `canCreateDraft: true`, `canSend: true`. `supportsAttachments: true`. La respuesta es inmediata: no hay llamada a Google.
 
 ### 2. Borrador se abre con `viewUrl`
 
@@ -53,14 +53,14 @@ curl -s -X POST $API/email/send -H "Authorization: Bearer $TOKEN" -H "Idempotenc
 1. Subir un PDF: `curl -s -X POST $API/knowledge/documents -H "Authorization: Bearer $TOKEN" -F kind=cv -F "file=@cv.pdf;type=application/pdf"` y esperar a `status: "ready"` (`GET /knowledge/documents/{id}`).
 2. Repetir el paso 2 (borrador) y el paso 3 (envío con **otra** `Idempotency-Key`) añadiendo `"attachmentDocumentIds": ["<id>"]`.
 
-**Esperado:** el borrador y el correo recibido muestran el PDF adjunto con el nombre original, y se puede abrir/descargar. Si el envío con adjunto responde `400` ("no admite adjuntos") es que `send_message` no declara `attachments` en su esquema: adjuntar solo vía borrador.
+**Esperado:** el borrador y el correo recibido muestran el PDF adjunto con el nombre original, y se puede abrir/descargar. Probar también un PDF grande (cercano a 20 MB): base64 + MIME agranda el mensaje ~33 % y Gmail limita el total a 25 MB, así que podría responder `502` («Gmail rechazó la solicitud»).
 
 ### 5. Errores
 
 | Acción | Esperado |
 |---|---|
 | Revocar el acceso de la app en <https://myaccount.google.com/permissions> y repetir el paso 3 | `409 GMAIL_NOT_CONNECTED`; `GET /auth/me` → `gmailConnected: false`; volver a iniciar sesión lo restaura |
-| `GMAIL_MCP_URL` apuntando a un puerto cerrado y repetir el paso 2 | `502 UPSTREAM_ERROR` con `details.retryable: true` tras 2 reintentos |
+| Cortar la red del servidor (o bloquear `gmail.googleapis.com`) y repetir el paso 2 | `502 UPSTREAM_ERROR` con `details.retryable: true` tras 2 reintentos |
 | Adjuntar un documento de **otro** usuario / un `.docx` / >25 MB | `404` / `415` / `413` |
 
 ### 6. Marca de enviado en el chat (opcional)

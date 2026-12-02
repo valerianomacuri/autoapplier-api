@@ -69,7 +69,7 @@ Falla → 1 reintento con `validation_feedback`. Segunda falla → se entrega co
 | Cliente se desconecta | se cancela el run; el siguiente mensaje continúa desde el último checkpoint |
 | Botón "Reintentar" en la UI | reenvía el último mensaje del usuario (`POST /messages` con el mismo contenido); el runner detecta que el último mensaje del thread es un error y lo reemplaza |
 | Google token inválido | refresh automático; `invalid_grant` → `409 GMAIL_NOT_CONNECTED` → UI "Reconectar Gmail" |
-| MCP no disponible | `502 UPSTREAM_ERROR retryable=true`; la tarjeta del email conserva el texto editado (estado en el frontend) para reintentar |
+| Gmail no disponible | `502 UPSTREAM_ERROR retryable=true`; la tarjeta del email conserva el texto editado (estado en el frontend) para reintentar |
 | Doble envío | `Idempotency-Key` obligatorio en `/email/send`; sin reintentos automáticos de envío |
 | Ingesta fallida | `status=failed` con mensaje; el usuario puede borrar y re-subir |
 

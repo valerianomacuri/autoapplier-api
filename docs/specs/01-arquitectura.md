@@ -13,7 +13,7 @@
 | LLM | OpenAI vía `langchain-openai` (`ChatOpenAI`, `OpenAIEmbeddings`) |
 | Orquestación | `langchain`, `langgraph`, checkpointer `langgraph-checkpoint-postgres` (`AsyncPostgresSaver`) |
 | Observabilidad | LangSmith (tracing por variables de entorno) + logging JSON |
-| MCP | `langchain-mcp-adapters` (`MultiServerMCPClient`, transporte `streamable_http`) |
+| Gmail | Gmail API v1 vía `httpx` (`users.messages.send`, `users.drafts.create`) |
 | Auth | `authlib` o `google-auth` (verificación ID token + refresh), `pyjwt`, `cryptography` (Fernet) |
 | Parsing docs | `pypdf`, `python-docx` |
 | Evals | `ragas` (≥0.4, API de *collections*), `deepeval` |
@@ -27,7 +27,7 @@
           ┌───────────────────────────────────────────────┐
           │ infrastructure                                │
           │  http (FastAPI) · db (SQLAlchemy) · agent     │
-          │  (LangGraph) · llm · rag · mcp · auth · ...   │
+          │  (LangGraph) · llm · rag · gmail · auth · ... │
           │   ┌───────────────────────────────────────┐   │
           │   │ application                            │   │
           │   │  use_cases · ports (Protocols) · dto   │   │
@@ -87,7 +87,7 @@ autoapplier-api/
 │       ├── llm/              # factory.py (ChatOpenAI con fallback), prompts/*.py
 │       ├── rag/              # parsers.py, chunker.py, embedder.py, pgvector_store.py, retriever.py
 │       ├── agent/            # state.py, graph.py, nodes/*.py, guardrails/*.py, checkpointer.py, runner.py
-│       ├── mcp/              # gmail_gateway.py
+│       ├── gmail/            # gmail_api_gateway.py
 │       ├── storage/          # local_file_storage.py
 │       ├── observability/    # logging.py, request_id.py, tracing.py
 │       └── http/
@@ -145,7 +145,6 @@ EMBEDDING_DIM=1536
 OPENAI_TIMEOUT_S=60
 OPENAI_MAX_RETRIES=3
 
-GMAIL_MCP_URL=https://gmailmcp.googleapis.com/mcp/v1
 
 LANGSMITH_TRACING=true
 LANGSMITH_API_KEY=

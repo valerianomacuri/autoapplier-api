@@ -37,10 +37,10 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - Router, extracción, research (tool-calling), draft_email, answer_questions, validate_output (de momento solo formato), confirm_save_job (interrupt) + save_job, revise, help.
 - **Acepta:** criterios de `05-agente-langgraph.md` (probado con `curl -N` y tests de integración con LLM *fake* — `GenericFakeChatModel` — para el flujo; sin red).
 
-## B6 · MCP Gmail `[x]`
-- Deps: `langchain-mcp-adapters google-auth`.
-- `GoogleCredentialsStore`, `GmailMcpGateway`, capacidades desde `tools/list`, `/email/capabilities`, `/email/drafts`, `/email/send` con idempotencia, adjuntos PDF.
-- **Acepta:** tests con servidor MCP falso; prueba manual con Gmail real documentada en `docs/manual-tests.md` (borrador se abre con `viewUrl`, envío llega, PDF adjunto visible).
+## B6 · Gmail `[x]`
+- Deps: `google-auth`. (Inicialmente con el MCP remoto de Google; sustituido por la Gmail API directa, ver `07-gmail.md`.)
+- `GoogleCredentialsStore`, `GmailApiGateway`, capacidades estáticas, `/email/capabilities`, `/email/drafts`, `/email/send` con idempotencia, adjuntos PDF.
+- **Acepta:** tests del gateway con transporte HTTP simulado; prueba manual con Gmail real documentada en `docs/manual-tests.md` (borrador se abre con `viewUrl`, envío llega, PDF adjunto visible).
 
 ## B7 · Guardrails, seguridad y resiliencia `[ ]`
 - Guardrails de entrada/salida completos (incluye juez de groundedness y moderación), headers de seguridad, rate limiting, lock por conversación, RetryPolicy en nodos, fallbacks de modelo, manejo de errores del runner, botón reintentar (contrato).

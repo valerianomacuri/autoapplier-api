@@ -11,7 +11,7 @@ Auto-Applier: asistente personal para buscar trabajo. Un agente (OpenAI + LangGr
 | M1 | **Autenticación** | Login con Google (OAuth 2.0). La API emite JWT propios. RBAC `user`/`admin`. |
 | M2 | **Base de conocimiento** | El usuario sube su CV y documentos (proyectos, empresas, experiencia). Se indexan en pgvector. |
 | M3 | **Chat con el agente** | UI tipo ChatGPT con token streaming. Funciones: (a) email de aplicación a partir de una job description, (b) responder preguntas escritas de entrevista, (c) extraer datos de la JD y guardarla en la tabla **con confirmación humana** (HITL). |
-| M4 | **Envío por Gmail (MCP)** | El email generado aparece en un text box editable. Desde ahí: enviar vía MCP de Gmail, o crear borrador y abrirlo en una pestaña nueva de Gmail. Adjuntar PDF si el MCP lo permite. |
+| M4 | **Envío por Gmail** | El email generado aparece en un text box editable. Desde ahí: enviar con Gmail, o crear borrador y abrirlo en una pestaña nueva de Gmail. Adjuntar PDF. |
 | M5 | **Posiciones (job descriptions)** | Tabla con los campos más importantes de cada JD guardada. Ver, editar, eliminar. |
 | M6 | **Contador de aplicaciones** | Registro por día: botón +1 o "añadir N" a una fecha. Lista día a día, editable y eliminable. |
 | M7 | **Entrevistas** | CRUD: fecha, hora, tipo, compañía (nueva o de una JD guardada), URL de la JD opcional. Pasadas vs. futuras. |

@@ -22,7 +22,7 @@ Autenticación: `Authorization: Bearer <access_token>` en todo salvo `/auth/goog
 | 415 | `UNSUPPORTED_FILE_TYPE` |
 | 422 | validación de request (FastAPI) — se reescribe al formato de arriba |
 | 429 | `RATE_LIMITED` |
-| 502 | `UPSTREAM_ERROR` (OpenAI/Google/MCP) con `details.retryable` |
+| 502 | `UPSTREAM_ERROR` (OpenAI/Google) con `details.retryable` |
 
 Listas paginadas: `?limit=50&offset=0` → `{ "items": [...], "total": 123 }`.
 
@@ -142,7 +142,7 @@ JobPostingInput = Omit<JobPosting, "id" | "createdAt" | "updatedAt">
 
 Reglas: un solo run activo por conversación (`409 CONVERSATION_BUSY`). Si hay un `pendingInterrupt` y el usuario envía un mensaje nuevo, el interrupt se resuelve como `reject` automáticamente antes de procesar el mensaje.
 
-## Email (Gmail vía MCP)
+## Email (Gmail API)
 
 | Método | Ruta | Body / Respuesta |
 |---|---|---|

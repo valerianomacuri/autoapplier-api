@@ -84,7 +84,7 @@ Estado **derivado** (no se guarda): `upcoming` si `scheduled_at > now`, `past` e
 `id`, `user_id`, `token_hash` (SHA-256), `expires_at`, `revoked_at`, `replaced_by`, `created_at`.
 
 ### GoogleCredential
-`user_id` (PK), `refresh_token_encrypted` (Fernet), `scopes`, `updated_at`. Se usa para obtener access tokens de Google y llamar al MCP de Gmail.
+`user_id` (PK), `refresh_token_encrypted` (Fernet), `scopes`, `updated_at`. Se usa para obtener access tokens de Google y llamar a la Gmail API.
 
 ## Esquema SQL (resumen; implementar con modelos ORM + Alembic)
 

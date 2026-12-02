@@ -8,7 +8,7 @@
 4. Ajustes sobre el último resultado de la conversación ("hazlo más corto", "más formal", "en inglés") reutilizando el último email o respuestas.
 5. Todo lo demás → respuesta breve explicando qué puede hacer (no responde temas fuera de alcance).
 
-El agente **no** tiene acceso a herramientas de Gmail. El envío lo dispara el usuario por REST (`07-mcp-gmail.md`). La búsqueda en la base de conocimiento está en `06-rag.md`.
+El agente **no** tiene acceso a herramientas de Gmail. El envío lo dispara el usuario por REST (`07-gmail.md`). La búsqueda en la base de conocimiento está en `06-rag.md`.
 
 ## Estado (`infrastructure/agent/state.py`)
 

@@ -22,7 +22,7 @@ Frontend                       API                                   Google
 ```
 
 - **Scopes de Google:** `openid email profile https://www.googleapis.com/auth/gmail.compose`.
-  `gmail.compose` permite crear borradores y enviar vía MCP de Gmail.
+  `gmail.compose` permite crear borradores y enviar con la Gmail API.
 - `prompt=consent` solo si el usuario aún no tiene `GoogleCredential` (para obtener `refresh_token`).
 - Si Google no devuelve `refresh_token` y no existe uno guardado → el usuario puede usar la app, pero las funciones de Gmail devuelven `409 GMAIL_NOT_CONNECTED` y la UI ofrece "Reconectar Gmail" (repite el login con `prompt=consent`).
 
@@ -51,7 +51,7 @@ Implementación:
 - Propiedad de recursos: los casos de uso reciben `current_user_id` y los repositorios **siempre** filtran por `user_id`. Recurso de otro usuario → `404` (no `403`, para no revelar existencia).
 - Un admin no puede quitarse su propio rol admin si es el último admin (`409 LAST_ADMIN`).
 
-## Acceso de Google para MCP
+## Acceso de Google para Gmail
 
 `GoogleCredentialsStore` (port) → `get_access_token(user_id)`: descifra el refresh token, pide un access token a Google (cache en memoria por usuario hasta `exp - 60s`), y lo devuelve. Si Google responde `invalid_grant` → borra la credencial y lanza `GmailNotConnected`.
 

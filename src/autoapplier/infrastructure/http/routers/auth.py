@@ -118,7 +118,14 @@ async def google_callback(
             return fail("invalid_state")
         result = await login.execute(code=code, code_verifier=verifier)
     except DomainError as exc:
-        logger.warning("google callback failed", extra={"code": exc.code})
+        logger.warning(
+            "google callback failed",
+            extra={
+                "code": exc.code,
+                "reason": exc.message,
+                "cause": repr(exc.__cause__) if exc.__cause__ else None,
+            },
+        )
         return fail(exc.code.lower())
 
     response = _frontend_redirect(settings)

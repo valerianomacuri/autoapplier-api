@@ -20,11 +20,26 @@ if config.config_file_name is not None:
 # Importa aquí los módulos de infrastructure/db/models/* para que `autogenerate` los vea.
 target_metadata = Base.metadata
 
+# Tablas que crea y versiona el checkpointer de LangGraph (`AsyncPostgresSaver.setup()`):
+# no están en nuestros modelos y Alembic no debe tocarlas ni proponer borrarlas.
+LANGGRAPH_TABLES = frozenset(
+    {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+)
+
+
+def include_object(obj, name, type_, reflected, compare_to) -> bool:
+    if type_ == "table" and reflected and name in LANGGRAPH_TABLES:
+        return False
+    # sus índices (p. ej. `checkpoints_thread_id_idx`) cuelgan de esas tablas
+    table = getattr(obj, "table", None)
+    return not (type_ == "index" and table is not None and table.name in LANGGRAPH_TABLES)
+
 
 def run_migrations_offline() -> None:
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -33,7 +48,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection, target_metadata=target_metadata, include_object=include_object
+    )
     with context.begin_transaction():
         context.run_migrations()
 

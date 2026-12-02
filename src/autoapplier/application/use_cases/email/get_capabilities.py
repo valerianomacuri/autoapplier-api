@@ -20,7 +20,7 @@ class GetEmailCapabilities:
         try:
             caps = await self._gateway.capabilities(user_id)
         except DomainError:
-            # el MCP no responde: la UI sigue cargando, pero sin acciones de email disponibles
+            # el gateway falla: la UI sigue cargando, pero sin acciones de email disponibles
             logger.warning("email capabilities no disponibles", extra={"user_id": str(user_id)})
             return EmailCapabilities(True, False, False, False, MAX_ATTACHMENT_MB)
         return EmailCapabilities(

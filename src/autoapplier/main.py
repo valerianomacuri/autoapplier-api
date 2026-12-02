@@ -21,6 +21,7 @@ from autoapplier.infrastructure.auth.jwt_service import JwtTokenService
 from autoapplier.infrastructure.config.settings import Settings, get_settings
 from autoapplier.infrastructure.db.engine import create_engine
 from autoapplier.infrastructure.db.session import create_sessionmaker
+from autoapplier.infrastructure.gmail.gmail_api_gateway import GmailApiGateway
 from autoapplier.infrastructure.http.error_handlers import register_error_handlers
 from autoapplier.infrastructure.http.routers import (
     admin,
@@ -35,7 +36,6 @@ from autoapplier.infrastructure.http.routers import (
     knowledge,
 )
 from autoapplier.infrastructure.llm.factory import LlmProvider, OpenAiLlmProvider
-from autoapplier.infrastructure.mcp.gmail_gateway import GmailMcpGateway
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
 from autoapplier.infrastructure.observability.tracing import configure_tracing
@@ -74,8 +74,8 @@ def create_app(
             client_secret=settings.google_client_secret,
             clock=app.state.clock,
         )
-        app.state.email_gateway = email_gateway or GmailMcpGateway(
-            url=settings.gmail_mcp_url, credentials=app.state.google_credentials
+        app.state.email_gateway = email_gateway or GmailApiGateway(
+            credentials=app.state.google_credentials
         )
         # checkpointer + grafo: se crean una sola vez. Si la DB no responde al arrancar, la app
         # sigue levantando (`/health/ready` responde 503) y el chat falla hasta reiniciar.

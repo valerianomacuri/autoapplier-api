@@ -8,11 +8,11 @@ Backend del Auto-Applier. Las specs completas están en `docs/specs/`. **Léelas
 2. **Arquitectura limpia** (ver `01-arquitectura.md`):
    - `domain/` no importa nada del proyecto ni de frameworks (ni FastAPI, ni SQLAlchemy, ni LangChain, ni Pydantic).
    - `application/` importa solo `domain/` y define *ports* (Protocols).
-   - `infrastructure/` implementa los ports (FastAPI, SQLAlchemy, LangGraph, OpenAI, MCP, pgvector).
+   - `infrastructure/` implementa los ports (FastAPI, SQLAlchemy, LangGraph, OpenAI, Gmail API, pgvector).
    - `main.py` es la *composition root*. El test `tests/architecture/test_layers.py` debe pasar siempre.
 3. **Multi-tenant por usuario:** toda consulta a datos de usuario filtra por `user_id`. Nunca devolver datos de otro usuario.
 4. **Ninguna acción externa con efectos (enviar email) sin acción explícita del usuario.**
-5. Todo el código async (endpoints, repos, LLM, MCP).
+5. Todo el código async (endpoints, repos, LLM, Gmail).
 
 ## Comandos
 

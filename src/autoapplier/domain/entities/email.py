@@ -31,7 +31,7 @@ class SentResult:
 
 @dataclass(frozen=True, slots=True)
 class GatewayCapabilities:
-    """Derivadas del `tools/list` del servidor MCP (no del esquema escrito en la spec)."""
+    """Qué acciones de email ofrece el gateway (la Gmail API admite todas, incluidos adjuntos)."""
 
     can_create_draft: bool
     can_send: bool

@@ -5,11 +5,7 @@ import pytest
 from autoapplier.application.use_cases.email._prepare import call_with_token_retry
 from autoapplier.domain.errors import GmailNotConnected, GoogleTokenRejected
 from autoapplier.infrastructure.agent.guardrails.output import OutgoingEmailGuard
-from autoapplier.infrastructure.mcp.gmail_gateway import (
-    _parse_result,
-    _pick,
-    draft_fallback_url,
-)
+from autoapplier.infrastructure.gmail.gmail_api_gateway import draft_fallback_url
 
 GUARD = OutgoingEmailGuard()
 
@@ -30,20 +26,6 @@ def test_guard_accepts_clean_email():
 )
 def test_guard_rejects_placeholders_and_secrets(body):
     assert GUARD.check(subject="Asunto", body=body)
-
-
-def test_parse_result_handles_text_blocks_and_plain_json():
-    assert _parse_result([{"type": "text", "text": '{"id": "d1"}'}]) == {"id": "d1"}
-    assert _parse_result('{"id": "d2"}') == {"id": "d2"}
-    assert _parse_result({"id": "d3"}) == {"id": "d3"}
-    assert _parse_result("no es json") == {}
-    assert _parse_result([]) == {}
-
-
-def test_pick_looks_in_nested_draft_and_message():
-    assert _pick({"draft": {"id": "d1"}}, "id") == "d1"
-    assert _pick({"message": {"threadId": "t1"}}, "threadId") == "t1"
-    assert _pick({"id": ""}, "id") is None
 
 
 def test_draft_fallback_url():

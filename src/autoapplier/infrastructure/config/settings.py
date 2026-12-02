@@ -37,8 +37,6 @@ class Settings(BaseSettings):
     agent_max_tool_calls: int = 4  # llamadas a search_knowledge_base por run
     agent_recursion_limit: int = 25
 
-    gmail_mcp_url: str = "https://gmailmcp.googleapis.com/mcp/v1"
-
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""
     langsmith_project: str = "autoapplier-dev"

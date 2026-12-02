@@ -13,7 +13,6 @@ dependencies = [
     "google-auth>=2.63.1",
     "httpx>=0.29.0",
     "langchain>=1.5.2",
-    "langchain-mcp-adapters>=0.3.2",
     "langchain-openai>=1.8.5",
     "langchain-text-splitters>=1.2.0",
     "langgraph>=1.2.25",

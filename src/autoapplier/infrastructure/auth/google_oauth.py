@@ -101,6 +101,7 @@ class GoogleOAuthProvider:
                 raw_id_token,
                 google_requests.Request(),
                 self._client_id,
+                clock_skew_in_seconds=10,  # tolera relojes locales ligeramente desfasados
             )
         except ValueError as exc:
             raise Unauthenticated("id_token inválido") from exc

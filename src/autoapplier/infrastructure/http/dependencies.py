@@ -417,7 +417,7 @@ def get_resume_conversation(
     )
 
 
-# --- B6: email (Gmail vía MCP) ----------------------------------------------------------------
+# --- B6: email (Gmail API)----------------------------------------------------------------
 
 
 def _email_preparer(request: Request, session: AsyncSession) -> EmailPreparer:
