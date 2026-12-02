@@ -15,6 +15,8 @@ from autoapplier.application.use_cases.auth.authenticate import AuthenticateAcce
 from autoapplier.application.use_cases.auth.login_with_google import LoginWithGoogle
 from autoapplier.application.use_cases.auth.logout import Logout
 from autoapplier.application.use_cases.auth.refresh_session import RefreshSession
+from autoapplier.application.use_cases.dashboard.get_series import GetDashboardSeries
+from autoapplier.application.use_cases.dashboard.get_summary import GetDashboardSummary
 from autoapplier.application.use_cases.interviews.create_interview import CreateInterview
 from autoapplier.application.use_cases.interviews.delete_interview import DeleteInterview
 from autoapplier.application.use_cases.interviews.list_interviews import ListInterviews
@@ -35,6 +37,9 @@ from autoapplier.infrastructure.db.repositories.auth_repositories import (
     SqlRefreshTokenRepository,
     SqlUnitOfWork,
     SqlUserRepository,
+)
+from autoapplier.infrastructure.db.repositories.dashboard_repository import (
+    SqlDashboardRepository,
 )
 from autoapplier.infrastructure.db.repositories.interview_repository import (
     SqlInterviewRepository,
@@ -236,3 +241,24 @@ def get_delete_interview(
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> DeleteInterview:
     return DeleteInterview(interviews=SqlInterviewRepository(session), uow=SqlUnitOfWork(session))
+
+
+# --- B3: dashboard ----------------------------------------------------------------------------
+
+
+def get_dashboard_summary(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> GetDashboardSummary:
+    return GetDashboardSummary(
+        dashboard=SqlDashboardRepository(session), clock=request.app.state.clock
+    )
+
+
+def get_dashboard_series(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> GetDashboardSeries:
+    return GetDashboardSeries(
+        dashboard=SqlDashboardRepository(session), clock=request.app.state.clock
+    )

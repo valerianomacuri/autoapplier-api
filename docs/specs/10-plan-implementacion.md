@@ -22,7 +22,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - Para poder probar `/jobs` antes del agente: fixture/seed de test que usa el caso de uso `SaveJobPosting`.
 - **Acepta:** tests de integración de cada endpoint (incluye aislamiento entre usuarios y reglas de `ApplicationDay`).
 
-## B3 · Dashboard `[ ]`
+## B3 · Dashboard `[x]`
 - `GetDashboardSummary`, `GetDashboardSeries` con SQL agregado + relleno de huecos + `tz`.
 - **Acepta:** tests con `Clock` fijo que validan cada métrica de `02-dominio-y-datos.md` (incluye semanas ISO y cambio de mes).
 

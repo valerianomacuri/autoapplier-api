@@ -17,6 +17,7 @@ from autoapplier.infrastructure.http.routers import (
     admin,
     applications,
     auth,
+    dashboard,
     health,
     interviews,
     jobs,
@@ -73,6 +74,7 @@ def create_app(
     app.include_router(jobs.router, prefix=API_PREFIX)
     app.include_router(applications.router, prefix=API_PREFIX)
     app.include_router(interviews.router, prefix=API_PREFIX)
+    app.include_router(dashboard.router, prefix=API_PREFIX)
     return app
 
 
