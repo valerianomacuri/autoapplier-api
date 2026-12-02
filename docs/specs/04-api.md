@@ -115,7 +115,9 @@ Formas exactas en `02-dominio-y-datos.md` §Métricas.
 | POST | `/chat/conversations/{id}/resume` | **SSE**. Body `{ interruptId, decision: "approve"|"reject", edits?: Partial<JobPostingInput> }` |
 
 `GET .../messages` → `{ messages: ChatMessage[], pendingInterrupt: Interrupt | null }`
-`ChatMessage`: `{ id, role: "user"|"assistant", content, createdAt, artifacts?: { emailDraft?: EmailDraft, emailSent?: { at: string, gmailMessageId: string }, interviewAnswers?: InterviewAnswer[], savedJobId?: string } }`
+`ChatMessage`: `{ id, role: "user"|"assistant", content, createdAt, artifacts?: { emailDraft?: EmailDraft, emailSent?: { at: string, gmailMessageId: string }, interviewAnswers?: InterviewAnswer[], savedJobId?: string }, error?: { code: string, retryable: boolean } }`
+
+`error` solo aparece en el mensaje del asistente que el runner añade al thread cuando un run falla (`content` = el mismo `message` del evento SSE `error`). La UI lo usa para mostrar el botón **Reintentar**.
 
 ### Protocolo SSE
 
@@ -130,7 +132,7 @@ Formas exactas en `02-dominio-y-datos.md` §Métricas.
 | `interview_answers` | `InterviewAnswer[]` | respuestas finales validadas |
 | `interrupt` | `Interrupt` | el grafo se pausó esperando decisión humana |
 | `job_saved` | `{ jobId }` | tras aprobar el guardado |
-| `error` | `{ code, message, retryable }` | error recuperable o fatal |
+| `error` | `{ code, message, retryable }` | error del run (siempre seguido de `done`). `code`: `UPSTREAM_ERROR` (OpenAI caído tras los reintentos), `LLM_OUTPUT_INVALID` (salida inutilizable tras el reintento con feedback), `AGENT_ERROR` (resto; `retryable=false` si se excedió el límite de pasos). El `message` nunca incluye detalles internos |
 | `done` | `{ messageId }` | fin del run (siempre el último evento salvo desconexión) |
 
 ```ts
@@ -141,6 +143,10 @@ JobPostingInput = Omit<JobPosting, "id" | "createdAt" | "updatedAt">
 ```
 
 Reglas: un solo run activo por conversación (`409 CONVERSATION_BUSY`). Si hay un `pendingInterrupt` y el usuario envía un mensaje nuevo, el interrupt se resuelve como `reject` automáticamente antes de procesar el mensaje.
+
+Límite de uso: `POST .../messages` y `POST .../resume` comparten un límite de 20/min por usuario (`429 RATE_LIMITED`, cabecera `Retry-After` y `error.details.retryAfterS`); `POST /email/send`, 10/min.
+
+**Reintentar:** la UI reenvía el último mensaje del usuario (`POST .../messages` con el mismo `content`). Si el último mensaje del thread es un mensaje con `error` y el contenido coincide con el último mensaje del usuario, el runner elimina el error (y ese mensaje del usuario, que el run vuelve a añadir) antes de procesar. Si el usuario escribe algo distinto, el error se conserva en el historial.
 
 ## Email (Gmail API)
 

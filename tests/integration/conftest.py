@@ -14,7 +14,7 @@ from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from tests.fake_email import FakeEmailGateway
-from tests.fake_llm import FakeLlm
+from tests.fake_llm import FakeLlm, FakeModerator
 
 from autoapplier.application.dto.jobs import JobPostingInput
 from autoapplier.application.ports.auth import GoogleIdentity
@@ -108,7 +108,18 @@ def fake_email() -> FakeEmailGateway:
 
 
 @pytest.fixture
-async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, fake_email: FakeEmailGateway, tmp_path):
+def fake_moderator() -> FakeModerator:
+    return FakeModerator()
+
+
+@pytest.fixture
+async def app(
+    fake_google: FakeGoogle,
+    fake_llm: FakeLlm,
+    fake_email: FakeEmailGateway,
+    fake_moderator: FakeModerator,
+    tmp_path,
+):
     base = Settings()
     settings = base.model_copy(
         update={
@@ -119,6 +130,9 @@ async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, fake_email: FakeEmailG
             "app_env": "dev",
             "storage_dir": str(tmp_path / "storage"),
             "min_score": 0.0,
+            "agent_retry_initial_interval_s": 0.01,  # reintentos de nodo sin esperas largas
+            "rate_limit_chat_per_min": 1_000,  # los tests de límite lo bajan explícitamente
+            "rate_limit_email_per_min": 1_000,
         }
     )
     application = create_app(
@@ -127,6 +141,7 @@ async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, fake_email: FakeEmailG
         embedder=FakeEmbedder(),
         llm=fake_llm,
         email_gateway=fake_email,
+        moderator=fake_moderator,
     )
     async with application.router.lifespan_context(application):
         async with application.state.engine.begin() as conn:

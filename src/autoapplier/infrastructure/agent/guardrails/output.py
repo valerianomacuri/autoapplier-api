@@ -1,6 +1,10 @@
-"""Validación de salida determinista (B5: formato y placeholders). Groundedness llega en B7."""
+"""Validación de salida determinista: formato, placeholders, fugas y coherencia.
+La groundedness (LLM juez) vive en `groundedness.py`."""
 
 import re
+from collections.abc import Iterable
+
+from autoapplier.infrastructure.agent.guardrails.leaks import SECRET_RE, find_leaks
 
 PLACEHOLDER_RE = re.compile(r"\[[^\]]{2,40}\]|\{\{|<nombre>|<name>", re.IGNORECASE)
 _SUBJECT_RE = re.compile(r"^\s*Asunto:[ \t]*(?P<subject>[^\n]+)\n\s*\n(?P<body>.+)$", re.DOTALL)
@@ -27,7 +31,23 @@ def _placeholder_problem(text: str) -> str | None:
     return f"contiene un placeholder sin rellenar ({found.group(0)!r})" if found else None
 
 
-def check_email(subject: str, body: str) -> list[str]:
+def _mentions(text: str, phrase: str) -> bool:
+    """La frase completa, o todas sus palabras relevantes (≥ 3 letras), aparecen en `text`."""
+    haystack, needle = text.casefold(), phrase.casefold().strip()
+    if not needle or needle in haystack:
+        return True
+    words = [w for w in re.findall(r"\w+", needle) if len(w) >= 3]
+    return bool(words) and all(w in haystack for w in words)
+
+
+def check_email(
+    subject: str,
+    body: str,
+    *,
+    company: str | None = None,
+    position: str | None = None,
+    allowed_emails: Iterable[str] = (),
+) -> list[str]:
     problems: list[str] = []
     if not subject or not body:
         return ["el formato no es «Asunto: …», una línea en blanco y el cuerpo"]
@@ -39,12 +59,16 @@ def check_email(subject: str, body: str) -> list[str]:
             f"el cuerpo tiene {words} palabras (debe tener entre {EMAIL_MIN_WORDS} y "
             f"{EMAIL_MAX_WORDS})"
         )
-    if problem := _placeholder_problem(f"{subject}\n{body}"):
+    full_text = f"{subject}\n{body}"
+    if problem := _placeholder_problem(full_text):
         problems.append(problem)
+    problems += find_leaks(full_text, allowed_emails=allowed_emails)
+    # coherencia: debe nombrar la empresa y la posición extraídas (si existen)
+    if company and not _mentions(full_text, company):
+        problems.append(f"no menciona la empresa ({company})")
+    if position and not _mentions(full_text, position):
+        problems.append(f"no menciona la posición ({position})")
     return problems
-
-
-SECRET_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{20,}|\bya29\.[A-Za-z0-9._-]{10,}")
 
 
 class OutgoingEmailGuard:
@@ -60,7 +84,12 @@ class OutgoingEmailGuard:
         return problems
 
 
-def check_answers(answers: list[dict[str, str]], questions: list[str]) -> list[str]:
+def check_answers(
+    answers: list[dict[str, str]],
+    questions: list[str],
+    *,
+    allowed_emails: Iterable[str] = (),
+) -> list[str]:
     problems: list[str] = []
     if len(answers) != len(questions):
         problems.append(f"hay {len(answers)} respuestas para {len(questions)} preguntas")
@@ -70,4 +99,8 @@ def check_answers(answers: list[dict[str, str]], questions: list[str]) -> list[s
             problems.append(f"la respuesta {index} está vacía")
         elif problem := _placeholder_problem(text):
             problems.append(f"la respuesta {index} {problem}")
+        else:
+            problems += [
+                f"la respuesta {index} {p}" for p in find_leaks(text, allowed_emails=allowed_emails)
+            ]
     return problems

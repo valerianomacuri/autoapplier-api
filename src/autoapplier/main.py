@@ -11,6 +11,7 @@ from autoapplier.application.ports.knowledge import Embedder
 from autoapplier.infrastructure.agent.checkpointer import create_checkpointer
 from autoapplier.infrastructure.agent.deps import AgentDeps
 from autoapplier.infrastructure.agent.graph import PROMPT_VERSIONS, build_graph
+from autoapplier.infrastructure.agent.guardrails.moderation import Moderator, OpenAiModerator
 from autoapplier.infrastructure.agent.guardrails.output import OutgoingEmailGuard
 from autoapplier.infrastructure.agent.runner import LangGraphAgentRunner
 from autoapplier.infrastructure.auth.clock import SystemClock
@@ -23,6 +24,7 @@ from autoapplier.infrastructure.db.engine import create_engine
 from autoapplier.infrastructure.db.session import create_sessionmaker
 from autoapplier.infrastructure.gmail.gmail_api_gateway import GmailApiGateway
 from autoapplier.infrastructure.http.error_handlers import register_error_handlers
+from autoapplier.infrastructure.http.rate_limit import RateLimiter
 from autoapplier.infrastructure.http.routers import (
     admin,
     applications,
@@ -35,6 +37,7 @@ from autoapplier.infrastructure.http.routers import (
     jobs,
     knowledge,
 )
+from autoapplier.infrastructure.http.security_headers import SecurityHeadersMiddleware
 from autoapplier.infrastructure.llm.factory import LlmProvider, OpenAiLlmProvider
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
@@ -57,6 +60,7 @@ def create_app(
     embedder: Embedder | None = None,
     llm: LlmProvider | None = None,
     email_gateway: EmailGateway | None = None,
+    moderator: Moderator | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
@@ -91,6 +95,12 @@ def create_app(
                 embedder=app.state.embedder,
                 clock=app.state.clock,
                 settings=settings,
+                moderator=moderator
+                or OpenAiModerator(
+                    api_key=settings.openai_api_key,
+                    model=settings.openai_moderation_model,
+                    timeout_s=settings.openai_timeout_s,
+                ),
             ),
             checkpointer,
         )
@@ -120,6 +130,7 @@ def create_app(
         redirect_uri=settings.google_redirect_uri,
     )
     app.state.email_guard = OutgoingEmailGuard()
+    app.state.rate_limiter = RateLimiter(app.state.clock)
     app.state.storage = LocalFileStorage(settings.storage_dir)
     app.state.parser = DefaultDocumentParser()
     app.state.chunker = TiktokenChunker()
@@ -137,7 +148,8 @@ def create_app(
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    app.add_middleware(RequestIdMiddleware)  # más externo: cubre también los errores
+    app.add_middleware(RequestIdMiddleware)  # cubre también los errores
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.cookie_secure)  # más externo
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router, prefix=API_PREFIX)

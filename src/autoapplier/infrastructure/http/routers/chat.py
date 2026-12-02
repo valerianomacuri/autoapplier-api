@@ -23,6 +23,7 @@ from autoapplier.infrastructure.http.dependencies import (
     get_resume_conversation,
     get_send_message,
 )
+from autoapplier.infrastructure.http.rate_limit import rate_limited
 from autoapplier.infrastructure.http.schemas.chat import (
     ChatMessageOut,
     ConversationOut,
@@ -95,7 +96,10 @@ async def get_messages(
     )
 
 
-@router.post("/conversations/{conversation_id}/messages")
+@router.post(
+    "/conversations/{conversation_id}/messages",
+    dependencies=[Depends(rate_limited("chat"))],
+)
 async def send_message(
     conversation_id: UUID,
     body: SendMessageBody,
@@ -106,7 +110,10 @@ async def send_message(
     return await sse_response(events)
 
 
-@router.post("/conversations/{conversation_id}/resume")
+@router.post(
+    "/conversations/{conversation_id}/resume",
+    dependencies=[Depends(rate_limited("chat"))],
+)
 async def resume(
     conversation_id: UUID,
     body: ResumeBody,

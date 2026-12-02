@@ -37,6 +37,7 @@ class OpenAiLlmProvider:
             temperature=temperature,
             timeout=self._s.openai_timeout_s,
             max_retries=self._s.openai_max_retries,
+            max_tokens=self._s.openai_max_output_tokens,
             streaming=streaming,
             # sin clave la app arranca igual (el grafo se construye en el lifespan); la llamada
             # fallará con 401 y el runner la reportará como `error` SSE

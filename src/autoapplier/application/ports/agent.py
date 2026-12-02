@@ -22,6 +22,7 @@ class ChatHistory:
 class AgentUser:
     id: UUID
     name: str
+    email: str = ""
 
 
 class AgentRunner(Protocol):

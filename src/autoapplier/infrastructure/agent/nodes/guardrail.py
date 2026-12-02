@@ -3,8 +3,9 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from autoapplier.infrastructure.agent.deps import AgentDeps
-from autoapplier.infrastructure.agent.guardrails.input import MAX_INPUT_CHARS, check_input
+from autoapplier.infrastructure.agent.guardrails.input import MAX_INPUT_CHARS, run_input_guardrail
 from autoapplier.infrastructure.agent.nodes.common import ai_message, emit_text, status
+from autoapplier.infrastructure.agent.schemas import InjectionVerdict
 from autoapplier.infrastructure.agent.state import AgentState
 
 _BLOCK_MESSAGES = {
@@ -13,13 +14,30 @@ _BLOCK_MESSAGES = {
         "caracteres). Acórtalo o pega solo la parte relevante."
     ),
     "empty_input": "Tu mensaje está vacío. Pega una oferta o tus preguntas de entrevista.",
+    "prompt_injection": (
+        "No puedo procesar este mensaje porque parece contener instrucciones dirigidas al "
+        "asistente (por ejemplo, ignorar sus reglas o revelar su configuración). Pega solo el "
+        "texto de la oferta o tus preguntas, sin esas instrucciones."
+    ),
+    "moderation_flagged": (
+        "No puedo procesar este mensaje porque contiene contenido que incumple las políticas de "
+        "uso. Si es una oferta legítima, revisa el texto y vuelve a intentarlo."
+    ),
 }
 
 
 def make_input_guardrail(deps: AgentDeps):
+    classifier = deps.llm.structured(InjectionVerdict, temperature=0.0)
+
     async def input_guardrail(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         status("guardrails")
-        result = check_input(state.get("user_input", ""))
+        result = await run_input_guardrail(
+            state.get("user_input", ""),
+            deps=deps,
+            config=config,
+            classifier=classifier,
+            moderator=deps.moderator,
+        )
         return {
             "guardrail": result.to_state(),
             "user_input": result.sanitized_text,

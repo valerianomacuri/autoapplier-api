@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, Interrupt
@@ -12,11 +12,13 @@ from langgraph.types import Command, Interrupt
 from autoapplier.application.ports.agent import AgentEvent, AgentUser, ChatHistory
 from autoapplier.application.ports.auth import Clock
 from autoapplier.domain.errors import ConversationBusy, NoPendingInterrupt
+from autoapplier.infrastructure.agent.errors import classify_error
 from autoapplier.infrastructure.agent.nodes.common import VISIBLE_NODES, text_of
 
 logger = logging.getLogger(__name__)
 
 STREAM_MODES = ["messages", "updates", "custom"]
+_UPDATE_AS_NODE = "respond_blocked"  # nodo terminal (→ END): no dispara nodos nuevos
 
 
 def interrupt_to_dto(item: Interrupt) -> dict[str, Any]:
@@ -36,7 +38,13 @@ def _to_chat_message(message: HumanMessage | AIMessage) -> dict[str, Any]:
     }
     if artifacts := message.additional_kwargs.get("artifacts"):
         result["artifacts"] = artifacts
+    if error := message.additional_kwargs.get("error"):
+        result["error"] = error
     return result
+
+
+def _is_error(message: Any) -> bool:
+    return isinstance(message, AIMessage) and bool(message.additional_kwargs.get("error"))
 
 
 class LangGraphAgentRunner:
@@ -67,6 +75,7 @@ class LangGraphAgentRunner:
                 "thread_id": str(conversation_id),
                 "user_id": str(user.id),
                 "user_name": user.name,
+                "user_email": user.email,
                 "run_message_id": message_id,
             },
             "recursion_limit": self._recursion_limit,
@@ -92,6 +101,7 @@ class LangGraphAgentRunner:
             yield AgentEvent(
                 "run_started", {"runId": str(uuid4()), "conversationId": str(conversation_id)}
             )
+            await self._discard_failed_run(conversation_id, content)
             if await self._pending_interrupts(conversation_id):
                 # mensaje nuevo con interrupt pendiente → se resuelve como `reject` sin streaming
                 silent = Command(resume={"decision": "reject", "silent": True})
@@ -184,18 +194,55 @@ class LangGraphAgentRunner:
                 elif mode == "updates" and "__interrupt__" in chunk:
                     for item in chunk["__interrupt__"]:
                         yield AgentEvent("interrupt", interrupt_to_dto(item))
-        except Exception:
+        except Exception as exc:
             # el detalle va al log; al cliente solo un mensaje genérico (sin datos internos)
             logger.exception("agent run failed", extra=log_extra)
-            yield AgentEvent(
-                "error",
-                {
-                    "code": "AGENT_ERROR",
-                    "message": "No pude completar la solicitud. Inténtalo de nuevo.",
-                    "retryable": True,
-                },
-            )
+            code, message, retryable = classify_error(exc)
+            await self._persist_error(conversation_id, code, message, retryable)
+            yield AgentEvent("error", {"code": code, "message": message, "retryable": retryable})
         yield AgentEvent("done", {"messageId": message_id})
+
+    async def _persist_error(
+        self, conversation_id: UUID, code: str, message: str, retryable: bool
+    ) -> None:
+        """Añade un `AIMessage` de error al thread: el historial queda coherente y es la marca
+        con la que «Reintentar» sabe qué reemplazar."""
+        error = AIMessage(
+            content=message,
+            id=str(uuid4()),  # distinto del `messageId` del run: no pisa un mensaje ya entregado
+            additional_kwargs={
+                "created_at": self._clock.now().isoformat(),
+                "error": {"code": code, "retryable": retryable},
+            },
+        )
+        try:
+            await self._update_thread(conversation_id, [error])
+        except Exception:
+            logger.exception("could not persist the error message")
+
+    async def _update_thread(self, conversation_id: UUID, messages: list[Any]) -> None:
+        # `as_node` evita la ambigüedad de «qué nodo escribió esto» con nodos pendientes; los
+        # nodos pendientes del run fallido se descartan al llegar un input nuevo
+        await self._graph.aupdate_state(
+            self._thread(conversation_id), {"messages": messages}, as_node=_UPDATE_AS_NODE
+        )
+
+    async def _discard_failed_run(self, conversation_id: UUID, content: str) -> None:
+        """Contrato de «Reintentar»: el último mensaje del usuario se reenvía con el mismo
+        contenido y el último mensaje del thread es un error → el error se reemplaza (y el
+        mensaje del usuario que lo provocó también, el run lo vuelve a añadir). Si el usuario
+        escribe algo distinto, el error se queda en el historial."""
+        snapshot = await self._graph.aget_state(self._thread(conversation_id))
+        history = (snapshot.values or {}).get("messages", [])
+        if not history or not _is_error(history[-1]):
+            return
+        last_human = next((m for m in reversed(history) if isinstance(m, HumanMessage)), None)
+        if last_human is None or text_of(last_human).strip() != content.strip():
+            return
+        removals = [RemoveMessage(id=history[-1].id)]
+        if len(history) >= 2 and history[-2] is last_human:
+            removals.append(RemoveMessage(id=last_human.id))
+        await self._update_thread(conversation_id, removals)
 
 
 class _RunLock:

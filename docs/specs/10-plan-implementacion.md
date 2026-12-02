@@ -42,7 +42,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - `GoogleCredentialsStore`, `GmailApiGateway`, capacidades estáticas, `/email/capabilities`, `/email/drafts`, `/email/send` con idempotencia, adjuntos PDF.
 - **Acepta:** tests del gateway con transporte HTTP simulado; prueba manual con Gmail real documentada en `docs/manual-tests.md` (borrador se abre con `viewUrl`, envío llega, PDF adjunto visible).
 
-## B7 · Guardrails, seguridad y resiliencia `[ ]`
+## B7 · Guardrails, seguridad y resiliencia `[x]`
 - Guardrails de entrada/salida completos (incluye juez de groundedness y moderación), headers de seguridad, rate limiting, lock por conversación, RetryPolicy en nodos, fallbacks de modelo, manejo de errores del runner, botón reintentar (contrato).
 - **Acepta:** criterios de `08-guardrails-seguridad-resiliencia.md`.
 

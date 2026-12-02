@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autoapplier.application.ports.auth import Clock
 from autoapplier.application.ports.knowledge import Embedder
+from autoapplier.infrastructure.agent.guardrails.moderation import Moderator
 from autoapplier.infrastructure.config.settings import Settings
 from autoapplier.infrastructure.llm.factory import LlmProvider
 
@@ -17,3 +18,4 @@ class AgentDeps:
     embedder: Embedder
     clock: Clock
     settings: Settings
+    moderator: Moderator

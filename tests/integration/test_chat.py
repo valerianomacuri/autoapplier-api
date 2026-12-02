@@ -366,12 +366,18 @@ async def test_second_failure_delivers_with_warning(client, fake_google, new_cli
     assert "Revisa este resultado" in last["content"]
 
 
-async def test_unparseable_email_is_flagged(client, fake_google, new_client, fake_llm):
+async def test_unparseable_email_is_an_error_after_one_retry(
+    client, fake_google, new_client, fake_llm
+):
     a, _ = await _two_users(fake_google, new_client)
     fake_llm.emails = [make_body(130)]  # sin «Asunto:»
     conv = await _new_conversation(client, a)
     events = await _send(client, a, conv)
-    assert "⚠️" in "".join(d["delta"] for n, d in events if n == "token")
+    assert fake_llm.calls.count("draft_email") == 2  # intento + 1 reintento con feedback
+    assert "email_draft" not in kinds(events)
+    error = next(d for n, d in events if n == "error")
+    assert error["code"] == "LLM_OUTPUT_INVALID"
+    assert kinds(events)[-1] == "done"
 
 
 # --- guardrails de entrada --------------------------------------------------------------------

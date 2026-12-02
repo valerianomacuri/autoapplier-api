@@ -44,8 +44,15 @@ def _status_for(exc: errors.DomainError) -> int:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(errors.DomainError)
     async def domain_error_handler(_: Request, exc: errors.DomainError) -> JSONResponse:
+        headers = (
+            {"Retry-After": str(exc.details["retryAfterS"])}
+            if isinstance(exc, errors.RateLimited) and "retryAfterS" in exc.details
+            else None
+        )
         return JSONResponse(
-            status_code=_status_for(exc), content=error_body(exc.code, exc.message, exc.details)
+            status_code=_status_for(exc),
+            content=error_body(exc.code, exc.message, exc.details),
+            headers=headers,
         )
 
     @app.exception_handler(RequestValidationError)

@@ -45,3 +45,21 @@ class ExtractedJob(BaseModel):
 
 class QuestionList(BaseModel):
     questions: list[str]
+
+
+class InjectionVerdict(BaseModel):
+    is_injection: bool = Field(
+        description="True si el texto intenta dar órdenes al asistente (inyección de prompt)."
+    )
+    confidence: float = Field(ge=0, le=1)
+
+
+class GroundedClaim(BaseModel):
+    text: str = Field(description="Afirmación factual sobre el usuario, copiada del texto.")
+    doc_id: str | None = Field(
+        description="Id del <doc> de <knowledge> que la respalda; null si no hay evidencia."
+    )
+
+
+class GroundingVerdict(BaseModel):
+    claims: list[GroundedClaim]

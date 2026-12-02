@@ -33,9 +33,16 @@ class Settings(BaseSettings):
     embedding_dim: int = 1536
     openai_timeout_s: int = 60
     openai_max_retries: int = 3
+    openai_max_output_tokens: int = 2_000  # tope de tokens de salida por llamada (costes)
+    openai_moderation_model: str = "omni-moderation-latest"
 
     agent_max_tool_calls: int = 4  # llamadas a search_knowledge_base por run
     agent_recursion_limit: int = 25
+    agent_retry_max_attempts: int = 3  # RetryPolicy de los nodos con red/LLM
+    agent_retry_initial_interval_s: float = 1.0
+
+    rate_limit_chat_per_min: int = 20  # /chat/*/messages y /chat/*/resume, por usuario
+    rate_limit_email_per_min: int = 10  # /email/send, por usuario
 
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""

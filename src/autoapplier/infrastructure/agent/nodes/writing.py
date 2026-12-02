@@ -4,6 +4,8 @@ from langchain_core.runnables import RunnableConfig
 
 from autoapplier.infrastructure.agent.context import build_context
 from autoapplier.infrastructure.agent.deps import AgentDeps
+from autoapplier.infrastructure.agent.errors import LlmOutputInvalid
+from autoapplier.infrastructure.agent.guardrails.groundedness import find_unsupported
 from autoapplier.infrastructure.agent.guardrails.output import (
     check_answers,
     check_email,
@@ -11,6 +13,7 @@ from autoapplier.infrastructure.agent.guardrails.output import (
 )
 from autoapplier.infrastructure.agent.nodes.common import (
     ai_message,
+    configurable,
     emit,
     emit_text,
     job_summary,
@@ -18,6 +21,7 @@ from autoapplier.infrastructure.agent.nodes.common import (
     status,
     text_of,
 )
+from autoapplier.infrastructure.agent.schemas import GroundingVerdict
 from autoapplier.infrastructure.agent.state import AgentState
 from autoapplier.infrastructure.llm.prompts import answer_question as answer_prompt
 from autoapplier.infrastructure.llm.prompts import draft_email as draft_prompt
@@ -115,26 +119,68 @@ def make_answer_questions(deps: AgentDeps):
     return answer_questions
 
 
+def _quoted(phrases: list[str]) -> str:
+    return "; ".join(f"«{p}»" for p in phrases)
+
+
 def make_validate_output(deps: AgentDeps):
+    judge = deps.llm.structured(GroundingVerdict, temperature=0.0)
+
     async def validate_output(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
         status("validating")
         email = writes_email(state)
         draft = state.get("email_draft") or {}
         answers = state.get("interview_answers", [])
+        job = state.get("job") or {}
+        allowed_emails = [configurable(config).get("user_email", ""), job.get("contact_email")]
         problems = (
-            check_email(draft.get("subject", ""), draft.get("body", ""))
+            check_email(
+                draft.get("subject", ""),
+                draft.get("body", ""),
+                company=job.get("company"),
+                position=job.get("position"),
+                allowed_emails=allowed_emails,
+            )
             if email
-            else check_answers(answers, state.get("questions", []))
+            else check_answers(answers, state.get("questions", []), allowed_emails=allowed_emails)
         )
         attempts = state.get("attempts", 0)
-        if problems and attempts < 1:
-            feedback = "Corrige estos problemas del intento anterior: " + "; ".join(problems) + "."
+        if email and not draft.get("subject") and attempts >= 1:
+            # el reintento con feedback tampoco produjo «Asunto: …» + cuerpo
+            raise LlmOutputInvalid("email sin el formato Asunto/cuerpo tras el reintento")
+
+        # groundedness (el check más caro: solo si el resto pasó)
+        unsupported: list[str] = []
+        if not problems:
+            text = (
+                f"{draft.get('subject', '')}\n\n{draft.get('body', '')}"
+                if email
+                else "\n\n".join(a["answer"] for a in answers)
+            )
+            unsupported = await find_unsupported(
+                judge, deps, config, knowledge=state.get("knowledge", []), text=text
+            )
+
+        if (problems or unsupported) and attempts < 1:
+            parts = list(problems)
+            if unsupported:
+                parts.append(
+                    "estas afirmaciones no están respaldadas por <knowledge>; quítalas o "
+                    f"reformúlalas sin inventar: {_quoted(unsupported)}"
+                )
+            feedback = "Corrige estos problemas del intento anterior: " + "; ".join(parts) + "."
             return {"validation_feedback": feedback, "attempts": attempts + 1}
 
         # entrega (también tras un segundo fallo, con aviso visible)
-        warning = (
-            "Revisa este resultado antes de usarlo: " + "; ".join(problems) if problems else None
-        )
+        notes: list[str] = []
+        if problems:
+            notes.append("Revisa este resultado antes de usarlo: " + "; ".join(problems))
+        if unsupported:
+            notes.append(
+                "Revisa estas frases: no encontré evidencia en tus documentos → "
+                + _quoted(unsupported)
+            )
+        warning = "\n".join(notes) or None
         if email:
             dto = {k: draft.get(k) for k in ("to", "subject", "body", "jobPreview")}
             emit("email_draft", dto)

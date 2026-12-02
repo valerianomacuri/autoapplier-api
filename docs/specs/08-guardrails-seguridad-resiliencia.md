@@ -80,3 +80,19 @@ Falla → 1 reintento con `validation_feedback`. Segunda falla → se entrega co
 - Test: excepción no transitoria en `extract_job` → SSE `error` + `done`, el historial muestra el error y "Reintentar" funciona.
 - Test: matar el proceso con un interrupt pendiente → tras reiniciar, `GET /messages` devuelve `pendingInterrupt` y `resume` funciona.
 - Test: usuario A no puede leer/editar/borrar recursos de B en ningún endpoint (parametrizado).
+
+## Notas de implementación (B7)
+
+Decisiones tomadas al implementar, donde el texto de arriba dejaba margen:
+
+- **Moderación fail-open:** si la Moderation API no responde, la entrada se deja pasar y se registra un warning (no se bloquea todo el chat por una caída; siguen activos el clasificador y la delimitación de la JD).
+- **Clasificador de inyección:** se invoca si la heurística marca o el texto supera 2 000 caracteres; bloquea con `is_injection && confidence ≥ 0.8`. Mensajes de bloqueo explicados en `nodes/guardrail.py` (`prompt_injection`, `moderation_flagged`).
+- **Salida:** el juez de groundedness corre **una vez** por salida (en las respuestas, con todas las respuestas juntas) y **solo si pasaron los checks deterministas**. Un `doc_id` inexistente en `<knowledge>` cuenta como `unsupported`. Coherencia: la empresa debe aparecer (texto o frase completa) y la posición por frase completa o todas sus palabras de ≥ 3 letras. Fugas: frases canario de `BASE_SYSTEM`, secretos y emails que no sean el del usuario ni el `contact_email`.
+- **`LLM_OUTPUT_INVALID`:** un email sin formato `Asunto: …` tras el reintento con feedback aborta el run con ese error (en B5 se entregaba con aviso).
+- **`RetryPolicy`** (`agent_retry_max_attempts`, `agent_retry_initial_interval_s`) en todos los nodos con LLM/red salvo `confirm_save_job`/`save_job`. `is_transient` (`agent/errors.py`): timeouts, errores de conexión, 429 y 5xx (también por `status_code` del error). Un reintento de `draft_email` visible puede volver a emitir tokens; el evento `email_draft` es el resultado definitivo.
+- **Errores del run:** `classify_error` → `UPSTREAM_ERROR` / `LLM_OUTPUT_INVALID` / `AGENT_ERROR`. El runner persiste un `AIMessage` con `additional_kwargs["error"]` (id propio, para no pisar un mensaje ya entregado) vía `aupdate_state(as_node="respond_blocked")`; un input nuevo descarta los nodos pendientes del run fallido (verificado en tests).
+- **Reintentar** (contrato en `04-api.md`): solo reemplaza el error si el contenido reenviado coincide con el último mensaje del usuario.
+- **Rate limit:** token bucket en memoria por (bucket, usuario) con el puerto `Clock`; `chat` (messages + resume, 20/min) y `email` (send, 10/min), configurables. 429 con `Retry-After`. Al ser en memoria, no se comparte entre procesos.
+- **Costes:** `OPENAI_MAX_OUTPUT_TOKENS` (2 000) como `max_tokens` de cada llamada.
+- **Cabeceras de seguridad:** `SecurityHeadersMiddleware` (el más externo); HSTS solo si `APP_ENV != dev`. Las 500 no controladas las genera `ServerErrorMiddleware` (por fuera) y no llevan estas cabeceras.
+- **Pendiente (no es de B7):** filtrado de campos sensibles en las trazas de LangSmith (`hide_inputs`) se aborda con los metadatos de LangSmith en B8.

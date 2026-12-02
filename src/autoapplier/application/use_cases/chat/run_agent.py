@@ -45,7 +45,7 @@ class SendMessage:
         await self._conversations.update(conversation)
         await self._uow.commit()
         return self._agent.stream_message(
-            user=AgentUser(id=user.id, name=user.name),
+            user=AgentUser(id=user.id, name=user.name, email=user.email),
             conversation_id=conversation_id,
             content=content,
         )
@@ -79,7 +79,7 @@ class ResumeConversation:
         await self._conversations.update(conversation)
         await self._uow.commit()
         return self._agent.stream_resume(
-            user=AgentUser(id=user.id, name=user.name),
+            user=AgentUser(id=user.id, name=user.name, email=user.email),
             conversation_id=conversation_id,
             interrupt_id=interrupt_id,
             decision=decision,

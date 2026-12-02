@@ -46,12 +46,18 @@ class ResumeBody(CamelModel):
     edits: JobEdits | None = None
 
 
+class MessageErrorOut(CamelModel):
+    code: str
+    retryable: bool
+
+
 class ChatMessageOut(CamelModel):
     id: str
     role: Literal["user", "assistant"]
     content: str
     created_at: str | None = None
     artifacts: dict[str, Any] | None = None
+    error: MessageErrorOut | None = None  # solo en mensajes de error del run (botón «Reintentar»)
 
 
 class InterruptOut(CamelModel):

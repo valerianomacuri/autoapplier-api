@@ -12,6 +12,7 @@ from autoapplier.infrastructure.http.dependencies import (
     get_email_capabilities,
     get_send_gmail_email,
 )
+from autoapplier.infrastructure.http.rate_limit import rate_limited
 from autoapplier.infrastructure.http.schemas.email import (
     DraftOut,
     EmailCapabilitiesOut,
@@ -41,7 +42,7 @@ async def create_draft(
     return DraftOut.from_domain(await use_case.execute(current.user.id, body.to_dto()))
 
 
-@router.post("/send", response_model=SentOut)
+@router.post("/send", response_model=SentOut, dependencies=[Depends(rate_limited("email"))])
 async def send_email(
     body: EmailRequestBody,
     current: CurrentUser,

@@ -4,8 +4,10 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
+from langgraph.types import RetryPolicy
 
 from autoapplier.infrastructure.agent.deps import AgentDeps
+from autoapplier.infrastructure.agent.errors import is_transient
 from autoapplier.infrastructure.agent.nodes.extraction import (
     make_extract_job,
     make_parse_questions,
@@ -29,7 +31,9 @@ from autoapplier.infrastructure.llm.prompts import (
     answer_question,
     draft_email,
     extract_job,
+    grounding_judge,
     help,
+    injection_classifier,
     parse_questions,
     research,
     router,
@@ -45,6 +49,8 @@ PROMPT_VERSIONS = {
         draft_email,
         answer_question,
         help,
+        injection_classifier,
+        grounding_judge,
     )
 }
 
@@ -102,18 +108,26 @@ def build_graph(
     tool = make_search_tool(deps)
     max_calls = deps.settings.agent_max_tool_calls
 
+    # nodos con LLM/red: se reintentan ante fallos transitorios (timeouts, 429, 5xx)
+    retry = RetryPolicy(
+        max_attempts=deps.settings.agent_retry_max_attempts,
+        initial_interval=deps.settings.agent_retry_initial_interval_s,
+        backoff_factor=2.0,
+        retry_on=is_transient,
+    )
+
     g = StateGraph(AgentState)
-    g.add_node("input_guardrail", make_input_guardrail(deps))
+    g.add_node("input_guardrail", make_input_guardrail(deps), retry_policy=retry)
     g.add_node("respond_blocked", make_respond_blocked(deps))
-    g.add_node("route_intent", make_route_intent(deps))
-    g.add_node("respond_help", make_respond_help(deps))
-    g.add_node("extract_job", make_extract_job(deps))
-    g.add_node("parse_questions", make_parse_questions(deps))
-    g.add_node("research", make_research(deps, tool))
-    g.add_node("research_tools", make_research_tools(deps, tool))
-    g.add_node("draft_email", make_draft_email(deps))
-    g.add_node("answer_questions", make_answer_questions(deps))
-    g.add_node("validate_output", make_validate_output(deps))
+    g.add_node("route_intent", make_route_intent(deps), retry_policy=retry)
+    g.add_node("respond_help", make_respond_help(deps), retry_policy=retry)
+    g.add_node("extract_job", make_extract_job(deps), retry_policy=retry)
+    g.add_node("parse_questions", make_parse_questions(deps), retry_policy=retry)
+    g.add_node("research", make_research(deps, tool), retry_policy=retry)
+    g.add_node("research_tools", make_research_tools(deps, tool), retry_policy=retry)
+    g.add_node("draft_email", make_draft_email(deps), retry_policy=retry)
+    g.add_node("answer_questions", make_answer_questions(deps), retry_policy=retry)
+    g.add_node("validate_output", make_validate_output(deps), retry_policy=retry)
     g.add_node("confirm_save_job", make_confirm_save_job(deps))
     g.add_node("save_job", make_save_job(deps))
 
