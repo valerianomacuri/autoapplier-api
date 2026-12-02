@@ -152,7 +152,9 @@ Reglas: un solo run activo por conversación (`409 CONVERSATION_BUSY`). Si hay u
 
 `EmailRequest`: `{ to: string[] (1..5, emails válidos), cc?: string[], subject: string (1..200), body: string (1..20000), attachmentDocumentIds?: string[] (solo KnowledgeDocument propios con mimeType PDF), conversationId?: string, messageId?: string }`
 
-Si `/email/send` recibe `conversationId` + `messageId`, tras enviar actualiza el estado del thread (`graph.aupdate_state`) añadiendo `artifacts.emailSent` a ese mensaje, para que al recargar la tarjeta aparezca como enviada.
+Si `/email/send` recibe `conversationId` + `messageId`, tras enviar guarda la marca en la tabla `sent_emails` (no modifica el estado del thread de LangGraph). `GET /chat/conversations/{id}/messages` la mezcla en el historial como `artifacts.emailSent` del mensaje, para que al recargar la tarjeta aparezca como enviada.
+
+**Enviar el email y guardar la posición son acciones independientes:** enviar no toca el `pendingInterrupt` (conserva su `id`), así que se pueden hacer en cualquier orden.
 
 ## Health
 

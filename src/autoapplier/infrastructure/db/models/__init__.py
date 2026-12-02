@@ -7,6 +7,7 @@ from autoapplier.infrastructure.db.models.knowledge import (
     DocumentChunkModel,
     KnowledgeDocumentModel,
 )
+from autoapplier.infrastructure.db.models.sent_email import SentEmailModel
 from autoapplier.infrastructure.db.models.user import (
     GoogleCredentialModel,
     RefreshTokenModel,
@@ -23,5 +24,6 @@ __all__ = [
     "JobPostingModel",
     "KnowledgeDocumentModel",
     "RefreshTokenModel",
+    "SentEmailModel",
     "UserModel",
 ]

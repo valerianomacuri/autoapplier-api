@@ -120,7 +120,7 @@ async for mode, chunk in graph.astream(inp, config, stream_mode=["messages", "up
 - Cada nodo emite `status` al empezar con `get_stream_writer()`.
 - `config = {"configurable": {"thread_id": conversation_id, "user_id": ...}, "recursion_limit": 25, "metadata": {"user_id": hash(user_id), "conversation_id", "prompt_versions": {...}}, "run_name": "autoapplier-chat"}`.
 - Desconexión del cliente → se cancela la tarea; el estado queda en el último checkpoint.
-- `run_message_id` (UUID generado por el runner) es el `id` del `AIMessage` final que se guarda en el estado: así `messageId` de los eventos SSE = `id` en `GET /messages` (lo usa `/email/send` para marcar `emailSent`).
+- `run_message_id` (UUID generado por el runner) es el `id` del `AIMessage` final que se guarda en el estado: así `messageId` de los eventos SSE = `id` en `GET /messages` (lo usa `/email/send` para registrar el envío en `sent_emails`).
 - Al final del run, el último `AIMessage` lleva `additional_kwargs["artifacts"]` (`emailDraft`, `interviewAnswers`, `savedJobId`) para reconstruir las tarjetas desde el historial.
 - La API de streaming de LangGraph evoluciona (existe también `stream_events(..., version="v3")`). Usa la recomendada por la versión instalada manteniendo **el mismo contrato SSE** de `04-api.md`.
 

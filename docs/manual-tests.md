@@ -65,7 +65,7 @@ curl -s -X POST $API/email/send -H "Authorization: Bearer $TOKEN" -H "Idempotenc
 
 ### 6. Marca de enviado en el chat (opcional)
 
-Con una conversación que tenga una tarjeta de email, enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` en ese mensaje, y el `pendingInterrupt` (si lo había) sigue resoluble con el `id` que devuelve ese GET.
+Con una conversación que tenga una tarjeta de email, enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` en ese mensaje, y el `pendingInterrupt` (si lo había) **conserva el mismo `id`** que antes de enviar y sigue resoluble: enviar el correo y guardar la posición son independientes y funcionan en cualquier orden.
 
 ### Registro
 

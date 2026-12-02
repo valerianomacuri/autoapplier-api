@@ -71,6 +71,9 @@ from autoapplier.infrastructure.db.repositories.job_repository import SqlJobPost
 from autoapplier.infrastructure.db.repositories.knowledge_repository import (
     SqlKnowledgeDocumentRepository,
 )
+from autoapplier.infrastructure.db.repositories.sent_email_repository import (
+    SqlSentEmailRepository,
+)
 from autoapplier.infrastructure.db.session import get_session
 from autoapplier.infrastructure.rag.pgvector_store import PgVectorStore
 
@@ -389,7 +392,9 @@ def get_get_history(
     session: AsyncSession = Depends(get_session),  # noqa: B008
 ) -> GetHistory:
     return GetHistory(
-        conversations=SqlConversationRepository(session), agent=request.app.state.agent
+        conversations=SqlConversationRepository(session),
+        agent=request.app.state.agent,
+        sent_emails=SqlSentEmailRepository(session),
     )
 
 
@@ -457,7 +462,7 @@ def get_send_gmail_email(
         credentials=s.google_credentials,
         idempotency=SqlIdempotencyRepository(session),
         conversations=SqlConversationRepository(session),
-        agent=s.agent,
+        sent_emails=SqlSentEmailRepository(session),
         clock=s.clock,
         uow=SqlUnitOfWork(session),
     )

@@ -333,38 +333,102 @@ async def test_attachment_not_ready_is_rejected(client, app, fake_google, new_cl
 # --- estado del thread ------------------------------------------------------------------------
 
 
-async def test_send_marks_email_sent_in_the_thread(client, fake_google, new_client, fake_email):
+CHAT = "/api/v1/chat/conversations"
+
+
+async def _history(client, session, conv) -> dict:
+    r = await client.get(f"{CHAT}/{conv}/messages", headers=bearer(session))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _send_email(client, session, conv, message_id, body=BODY):
+    return await client.post(
+        f"{API}/send",
+        headers=bearer(session) | _key(),
+        json=body | {"conversationId": conv, "messageId": message_id},
+    )
+
+
+async def test_send_marks_email_sent_without_touching_the_pending_interrupt(
+    client, fake_google, new_client, fake_email
+):
     a, _ = await _two_users(fake_google, new_client)
     conv = await _new_conversation(client, a)
     events = await _send(client, a, conv, JD)
     message_id = events[-1][1]["messageId"]
+    before = (await _history(client, a, conv))["pendingInterrupt"]
+    assert before is not None
 
-    r = await client.post(
-        f"{API}/send",
-        headers=bearer(a) | _key(),
-        json=BODY | {"conversationId": conv, "messageId": message_id},
-    )
+    r = await _send_email(client, a, conv, message_id)
     assert r.status_code == 200, r.text
-    history = (
-        await client.get(f"/api/v1/chat/conversations/{conv}/messages", headers=bearer(a))
-    ).json()
+
+    history = await _history(client, a, conv)
     assistant = history["messages"][-1]
     assert assistant["id"] == message_id
     assert assistant["artifacts"]["emailSent"]["gmailMessageId"] == "msg-1"
     assert assistant["artifacts"]["emailSent"]["at"]
     assert assistant["artifacts"]["emailDraft"]  # el resto de artefactos se conserva
-    # el interrupt pendiente sobrevive (con id nuevo) y sigue siendo resoluble
-    pending = history["pendingInterrupt"]
-    assert pending is not None
-    assert pending["payload"]["job"]["company"] == "Acme"
-    chat = "/api/v1/chat/conversations"
+    # enviar el correo NO toca la confirmación pendiente: mismo id, y sigue siendo resoluble
+    assert history["pendingInterrupt"]["id"] == before["id"]
     r = await client.post(
-        f"{chat}/{conv}/resume",
+        f"{CHAT}/{conv}/resume",
+        headers=bearer(a),
+        json={"interruptId": before["id"], "decision": "approve"},
+    )
+    assert r.status_code == 200
+    assert "job_saved" in r.text
+
+
+async def test_save_job_first_then_send_email(client, fake_google, new_client, fake_email):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    events = await _send(client, a, conv, JD)
+    message_id = events[-1][1]["messageId"]
+    pending = (await _history(client, a, conv))["pendingInterrupt"]
+
+    r = await client.post(
+        f"{CHAT}/{conv}/resume",
         headers=bearer(a),
         json={"interruptId": pending["id"], "decision": "approve"},
     )
     assert r.status_code == 200
     assert "job_saved" in r.text
+
+    r = await _send_email(client, a, conv, message_id)
+    assert r.status_code == 200, r.text
+    history = await _history(client, a, conv)
+    assert history["pendingInterrupt"] is None
+    sent = next(m for m in history["messages"] if m["id"] == message_id)
+    assert sent["artifacts"]["emailSent"]["gmailMessageId"] == "msg-1"
+
+
+async def test_resending_a_message_updates_the_mark(client, fake_google, new_client, fake_email):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    events = await _send(client, a, conv, JD)
+    message_id = events[-1][1]["messageId"]
+
+    assert (await _send_email(client, a, conv, message_id)).status_code == 200
+    assert (await _send_email(client, a, conv, message_id)).status_code == 200
+
+    assistant = (await _history(client, a, conv))["messages"][-1]
+    assert assistant["artifacts"]["emailSent"]["gmailMessageId"] == "msg-2"
+
+
+async def test_deleting_the_conversation_deletes_its_sent_marks(
+    client, app, fake_google, new_client, fake_email
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    events = await _send(client, a, conv, JD)
+    assert (await _send_email(client, a, conv, events[-1][1]["messageId"])).status_code == 200
+
+    r = await client.delete(f"{CHAT}/{conv}", headers=bearer(a))
+    assert r.status_code == 204
+    async with app.state.sessionmaker() as s:
+        left = (await s.execute(text("SELECT count(*) FROM sent_emails"))).scalar_one()
+    assert left == 0
 
 
 async def test_foreign_conversation_is_404_and_nothing_is_sent(

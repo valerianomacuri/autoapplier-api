@@ -119,6 +119,9 @@ conversations(id uuid pk, user_id fk, title text, created_at, updated_at)
 refresh_tokens(...), google_credentials(...)
 idempotency_keys(user_id uuid, key text, response_json jsonb, created_at timestamptz,
       primary key (user_id, key))           -- envío de emails; se purgan > 24 h
+sent_emails(conversation_id uuid fk→conversations on delete cascade, message_id text,
+      gmail_message_id text, sent_at timestamptz,
+      primary key (conversation_id, message_id))  -- marca «email enviado» (fuera del grafo)
 -- Tablas del checkpointer de LangGraph: las crea AsyncPostgresSaver.setup() en el lifespan.
 ```
 
