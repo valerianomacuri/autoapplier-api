@@ -44,6 +44,22 @@ def check_email(subject: str, body: str) -> list[str]:
     return problems
 
 
+SECRET_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{20,}|\bya29\.[A-Za-z0-9._-]{10,}")
+
+
+class OutgoingEmailGuard:
+    """Guardrail de salida de `/email/*` (`EmailContentGuard`): sin secretos ni placeholders."""
+
+    def check(self, *, subject: str, body: str) -> list[str]:
+        text = f"{subject}\n{body}"
+        problems: list[str] = []
+        if problem := _placeholder_problem(text):
+            problems.append(problem)
+        if SECRET_RE.search(text):
+            problems.append("contiene lo que parece una clave o token")
+        return problems
+
+
 def check_answers(answers: list[dict[str, str]], questions: list[str]) -> list[str]:
     problems: list[str] = []
     if len(answers) != len(questions):

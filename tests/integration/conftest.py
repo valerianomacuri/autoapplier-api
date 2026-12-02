@@ -13,6 +13,7 @@ import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
+from tests.fake_email import FakeEmailGateway
 from tests.fake_llm import FakeLlm
 
 from autoapplier.application.dto.jobs import JobPostingInput
@@ -102,7 +103,12 @@ def fake_llm() -> FakeLlm:
 
 
 @pytest.fixture
-async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, tmp_path):
+def fake_email() -> FakeEmailGateway:
+    return FakeEmailGateway()
+
+
+@pytest.fixture
+async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, fake_email: FakeEmailGateway, tmp_path):
     base = Settings()
     settings = base.model_copy(
         update={
@@ -115,7 +121,13 @@ async def app(fake_google: FakeGoogle, fake_llm: FakeLlm, tmp_path):
             "min_score": 0.0,
         }
     )
-    application = create_app(settings, google=fake_google, embedder=FakeEmbedder(), llm=fake_llm)
+    application = create_app(
+        settings,
+        google=fake_google,
+        embedder=FakeEmbedder(),
+        llm=fake_llm,
+        email_gateway=fake_email,
+    )
     async with application.router.lifespan_context(application):
         async with application.state.engine.begin() as conn:
             await conn.execute(text("TRUNCATE users CASCADE"))

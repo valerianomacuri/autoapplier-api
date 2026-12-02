@@ -25,6 +25,10 @@ from autoapplier.application.use_cases.chat.conversations import (
 from autoapplier.application.use_cases.chat.run_agent import ResumeConversation, SendMessage
 from autoapplier.application.use_cases.dashboard.get_series import GetDashboardSeries
 from autoapplier.application.use_cases.dashboard.get_summary import GetDashboardSummary
+from autoapplier.application.use_cases.email._prepare import EmailPreparer
+from autoapplier.application.use_cases.email.create_gmail_draft import CreateGmailDraft
+from autoapplier.application.use_cases.email.get_capabilities import GetEmailCapabilities
+from autoapplier.application.use_cases.email.send_gmail_email import SendGmailEmail
 from autoapplier.application.use_cases.interviews.create_interview import CreateInterview
 from autoapplier.application.use_cases.interviews.delete_interview import DeleteInterview
 from autoapplier.application.use_cases.interviews.list_interviews import ListInterviews
@@ -56,6 +60,9 @@ from autoapplier.infrastructure.db.repositories.conversation_repository import (
 )
 from autoapplier.infrastructure.db.repositories.dashboard_repository import (
     SqlDashboardRepository,
+)
+from autoapplier.infrastructure.db.repositories.idempotency_repository import (
+    SqlIdempotencyRepository,
 )
 from autoapplier.infrastructure.db.repositories.interview_repository import (
     SqlInterviewRepository,
@@ -406,5 +413,51 @@ def get_resume_conversation(
         conversations=SqlConversationRepository(session),
         agent=request.app.state.agent,
         clock=request.app.state.clock,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+# --- B6: email (Gmail vía MCP) ----------------------------------------------------------------
+
+
+def _email_preparer(request: Request, session: AsyncSession) -> EmailPreparer:
+    s = request.app.state
+    return EmailPreparer(
+        documents=SqlKnowledgeDocumentRepository(session),
+        storage=s.storage,
+        guard=s.email_guard,
+    )
+
+
+def get_email_capabilities(request: Request) -> GetEmailCapabilities:
+    s = request.app.state
+    return GetEmailCapabilities(credentials=s.google_credentials, gateway=s.email_gateway)
+
+
+def get_create_gmail_draft(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> CreateGmailDraft:
+    s = request.app.state
+    return CreateGmailDraft(
+        preparer=_email_preparer(request, session),
+        gateway=s.email_gateway,
+        credentials=s.google_credentials,
+    )
+
+
+def get_send_gmail_email(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> SendGmailEmail:
+    s = request.app.state
+    return SendGmailEmail(
+        preparer=_email_preparer(request, session),
+        gateway=s.email_gateway,
+        credentials=s.google_credentials,
+        idempotency=SqlIdempotencyRepository(session),
+        conversations=SqlConversationRepository(session),
+        agent=s.agent,
+        clock=s.clock,
         uow=SqlUnitOfWork(session),
     )

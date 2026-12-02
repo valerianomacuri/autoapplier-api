@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -182,6 +182,11 @@ class SqlGoogleCredentialRepository:
             },
         )
         await self._s.execute(stmt)
+
+    async def delete(self, user_id: UUID) -> None:
+        await self._s.execute(
+            delete(GoogleCredentialModel).where(GoogleCredentialModel.user_id == user_id)
+        )
 
     async def connected_user_ids(self, user_ids: list[UUID]) -> set[UUID]:
         if not user_ids:

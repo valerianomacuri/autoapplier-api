@@ -6,13 +6,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from autoapplier.application.ports.auth import Clock, GoogleIdentityProvider
+from autoapplier.application.ports.email_gateway import EmailGateway
 from autoapplier.application.ports.knowledge import Embedder
 from autoapplier.infrastructure.agent.checkpointer import create_checkpointer
 from autoapplier.infrastructure.agent.deps import AgentDeps
 from autoapplier.infrastructure.agent.graph import PROMPT_VERSIONS, build_graph
+from autoapplier.infrastructure.agent.guardrails.output import OutgoingEmailGuard
 from autoapplier.infrastructure.agent.runner import LangGraphAgentRunner
 from autoapplier.infrastructure.auth.clock import SystemClock
 from autoapplier.infrastructure.auth.fernet_cipher import FernetCipher
+from autoapplier.infrastructure.auth.google_credentials_store import GoogleCredentialsStore
 from autoapplier.infrastructure.auth.google_oauth import GoogleOAuthProvider
 from autoapplier.infrastructure.auth.jwt_service import JwtTokenService
 from autoapplier.infrastructure.config.settings import Settings, get_settings
@@ -25,12 +28,14 @@ from autoapplier.infrastructure.http.routers import (
     auth,
     chat,
     dashboard,
+    email,
     health,
     interviews,
     jobs,
     knowledge,
 )
 from autoapplier.infrastructure.llm.factory import LlmProvider, OpenAiLlmProvider
+from autoapplier.infrastructure.mcp.gmail_gateway import GmailMcpGateway
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
 from autoapplier.infrastructure.observability.tracing import configure_tracing
@@ -51,6 +56,7 @@ def create_app(
     clock: Clock | None = None,
     embedder: Embedder | None = None,
     llm: LlmProvider | None = None,
+    email_gateway: EmailGateway | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
@@ -61,6 +67,16 @@ def create_app(
         engine = create_engine(settings.database_url)
         app.state.engine = engine
         app.state.sessionmaker = create_sessionmaker(engine)
+        app.state.google_credentials = GoogleCredentialsStore(
+            sessionmaker=app.state.sessionmaker,
+            cipher=app.state.cipher,
+            client_id=settings.google_client_id,
+            client_secret=settings.google_client_secret,
+            clock=app.state.clock,
+        )
+        app.state.email_gateway = email_gateway or GmailMcpGateway(
+            url=settings.gmail_mcp_url, credentials=app.state.google_credentials
+        )
         # checkpointer + grafo: se crean una sola vez. Si la DB no responde al arrancar, la app
         # sigue levantando (`/health/ready` responde 503) y el chat falla hasta reiniciar.
         try:
@@ -103,6 +119,7 @@ def create_app(
         client_secret=settings.google_client_secret,
         redirect_uri=settings.google_redirect_uri,
     )
+    app.state.email_guard = OutgoingEmailGuard()
     app.state.storage = LocalFileStorage(settings.storage_dir)
     app.state.parser = DefaultDocumentParser()
     app.state.chunker = TiktokenChunker()
@@ -131,6 +148,7 @@ def create_app(
     app.include_router(dashboard.router, prefix=API_PREFIX)
     app.include_router(knowledge.router, prefix=API_PREFIX)
     app.include_router(chat.router, prefix=API_PREFIX)
+    app.include_router(email.router, prefix=API_PREFIX)
     return app
 
 

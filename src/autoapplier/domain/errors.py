@@ -58,6 +58,11 @@ class ConversationBusy(Conflict):
     default_message = "La conversación ya tiene un run activo"
 
 
+class GmailNotConnected(Conflict):
+    code = "GMAIL_NOT_CONNECTED"
+    default_message = "Gmail no está conectado: vuelve a conectar tu cuenta de Google"
+
+
 class NoPendingInterrupt(Conflict):
     code = "NO_PENDING_INTERRUPT"
     default_message = "No hay ninguna confirmación pendiente con ese id"
@@ -81,3 +86,10 @@ class RateLimited(DomainError):
 class UpstreamError(DomainError):
     code = "UPSTREAM_ERROR"
     default_message = "Error en un servicio externo"
+
+
+class GoogleTokenRejected(DomainError):
+    """Google respondió 401 al access token (interno: se renueva el token y se reintenta)."""
+
+    code = "GOOGLE_TOKEN_REJECTED"
+    default_message = "Google rechazó el token de acceso"

@@ -46,3 +46,18 @@ class AgentRunner(Protocol):
     async def get_history(self, conversation_id: UUID) -> ChatHistory: ...
 
     async def delete_thread(self, conversation_id: UUID) -> None: ...
+
+    async def mark_email_sent(
+        self,
+        *,
+        user: AgentUser,
+        conversation_id: UUID,
+        message_id: str,
+        sent_at: str,
+        gmail_message_id: str,
+    ) -> bool:
+        """Añade `artifacts.emailSent` al mensaje del thread. False si el mensaje no existe.
+
+        Si había un interrupt pendiente se re-emite con un `id` nuevo.
+        """
+        ...

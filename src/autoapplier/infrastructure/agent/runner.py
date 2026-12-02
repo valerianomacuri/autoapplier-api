@@ -149,6 +149,47 @@ class LangGraphAgentRunner:
         if checkpointer:  # `False`/None si el grafo se compiló sin checkpointer
             await checkpointer.adelete_thread(str(conversation_id))
 
+    async def mark_email_sent(
+        self,
+        *,
+        user: AgentUser,
+        conversation_id: UUID,
+        message_id: str,
+        sent_at: str,
+        gmail_message_id: str,
+    ) -> bool:
+        """Reemplaza el AIMessage (mismo id → reducer `add_messages`) con `artifacts.emailSent`.
+
+        `aupdate_state` crea un checkpoint nuevo: si había un interrupt pendiente (el caso normal,
+        el email se genera junto con `confirm_save_job`), su tarea queda por ejecutar y el
+        interrupt desaparece del estado. Como `confirm_save_job` es idempotente y de solo lectura,
+        se vuelve a ejecutar para re-emitirlo. Su `id` cambia: la UI debe recargar `/messages`
+        tras enviar para obtener el vigente.
+        """
+        config = self._thread(conversation_id)
+        async with self._run_lock(conversation_id):
+            snapshot = await self._graph.aget_state(config)
+            target = next(
+                (
+                    m
+                    for m in (snapshot.values or {}).get("messages", [])
+                    if isinstance(m, AIMessage) and m.id == message_id
+                ),
+                None,
+            )
+            if target is None:
+                return False
+            had_interrupt = any(task.interrupts for task in snapshot.tasks)
+            kwargs = dict(target.additional_kwargs)
+            artifacts = dict(kwargs.get("artifacts") or {})
+            artifacts["emailSent"] = {"at": sent_at, "gmailMessageId": gmail_message_id}
+            kwargs["artifacts"] = artifacts
+            updated = target.model_copy(update={"additional_kwargs": kwargs})
+            await self._graph.aupdate_state(config, {"messages": [updated]})
+            if had_interrupt:
+                await self._drain(None, self._config(user, conversation_id, str(uuid4())))
+            return True
+
     # --- internals -------------------------------------------------------------------------
 
     def _run_lock(self, conversation_id: UUID) -> "_RunLock":
