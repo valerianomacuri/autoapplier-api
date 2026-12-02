@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     storage_dir: str = "./storage"
     max_upload_mb: int = 10
 
+    min_score: float = 0.25
+    mmr_lambda: float = 0.7
+
     @property
     def admin_emails_list(self) -> frozenset[str]:
         return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())

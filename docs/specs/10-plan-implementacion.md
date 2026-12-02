@@ -26,7 +26,7 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - `GetDashboardSummary`, `GetDashboardSeries` con SQL agregado + relleno de huecos + `tz`.
 - **Acepta:** tests con `Clock` fijo que validan cada métrica de `02-dominio-y-datos.md` (incluye semanas ISO y cambio de mes).
 
-## B4 · Base de conocimiento + RAG `[ ]`
+## B4 · Base de conocimiento + RAG `[x]`
 - Deps: `langchain langchain-openai langchain-text-splitters tiktoken pypdf python-docx`.
 - Upload, ingesta en background, parsers, chunker, embedder, `PgVectorStore` con HNSW, MMR, `KnowledgeRetriever`.
 - **Acepta:** criterios de `06-rag.md`; test de aislamiento de búsqueda.

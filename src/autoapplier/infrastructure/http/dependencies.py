@@ -26,6 +26,11 @@ from autoapplier.application.use_cases.jobs.get_job import GetJob
 from autoapplier.application.use_cases.jobs.list_companies import ListCompanies
 from autoapplier.application.use_cases.jobs.list_jobs import ListJobs
 from autoapplier.application.use_cases.jobs.update_job import UpdateJob
+from autoapplier.application.use_cases.knowledge.delete_document import DeleteDocument
+from autoapplier.application.use_cases.knowledge.get_document import GetDocument
+from autoapplier.application.use_cases.knowledge.list_documents import ListDocuments
+from autoapplier.application.use_cases.knowledge.search_knowledge import SearchKnowledge
+from autoapplier.application.use_cases.knowledge.upload_document import UploadDocument
 from autoapplier.domain.errors import Forbidden, Unauthenticated
 from autoapplier.domain.value_objects.role import Permission, has_permission
 from autoapplier.infrastructure.config.settings import Settings
@@ -45,7 +50,11 @@ from autoapplier.infrastructure.db.repositories.interview_repository import (
     SqlInterviewRepository,
 )
 from autoapplier.infrastructure.db.repositories.job_repository import SqlJobPostingRepository
+from autoapplier.infrastructure.db.repositories.knowledge_repository import (
+    SqlKnowledgeDocumentRepository,
+)
 from autoapplier.infrastructure.db.session import get_session
+from autoapplier.infrastructure.rag.pgvector_store import PgVectorStore
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -261,4 +270,55 @@ def get_dashboard_series(
 ) -> GetDashboardSeries:
     return GetDashboardSeries(
         dashboard=SqlDashboardRepository(session), clock=request.app.state.clock
+    )
+
+
+# --- B4: base de conocimiento -----------------------------------------------------------------
+
+
+def get_upload_document(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> UploadDocument:
+    s = request.app.state
+    return UploadDocument(
+        documents=SqlKnowledgeDocumentRepository(session),
+        storage=s.storage,
+        clock=s.clock,
+        uow=SqlUnitOfWork(session),
+        max_upload_bytes=s.settings.max_upload_mb * 1024 * 1024,
+    )
+
+
+def get_list_documents(
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> ListDocuments:
+    return ListDocuments(documents=SqlKnowledgeDocumentRepository(session))
+
+
+def get_get_document(session: AsyncSession = Depends(get_session)) -> GetDocument:  # noqa: B008
+    return GetDocument(documents=SqlKnowledgeDocumentRepository(session))
+
+
+def get_delete_document(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> DeleteDocument:
+    return DeleteDocument(
+        documents=SqlKnowledgeDocumentRepository(session),
+        storage=request.app.state.storage,
+        uow=SqlUnitOfWork(session),
+    )
+
+
+def get_search_knowledge(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> SearchKnowledge:
+    s = request.app.state
+    return SearchKnowledge(
+        embedder=s.embedder,
+        vectors=PgVectorStore(
+            session, min_score=s.settings.min_score, mmr_lambda=s.settings.mmr_lambda
+        ),
     )

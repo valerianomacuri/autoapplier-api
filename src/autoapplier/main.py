@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from autoapplier.application.ports.auth import Clock, GoogleIdentityProvider
+from autoapplier.application.ports.knowledge import Embedder
 from autoapplier.infrastructure.auth.clock import SystemClock
 from autoapplier.infrastructure.auth.fernet_cipher import FernetCipher
 from autoapplier.infrastructure.auth.google_oauth import GoogleOAuthProvider
@@ -21,9 +22,14 @@ from autoapplier.infrastructure.http.routers import (
     health,
     interviews,
     jobs,
+    knowledge,
 )
 from autoapplier.infrastructure.observability.logging import configure_logging
 from autoapplier.infrastructure.observability.request_id import RequestIdMiddleware
+from autoapplier.infrastructure.rag.chunker import TiktokenChunker
+from autoapplier.infrastructure.rag.embedder import OpenAIEmbedder
+from autoapplier.infrastructure.rag.parsers import DefaultDocumentParser
+from autoapplier.infrastructure.storage.local_file_storage import LocalFileStorage
 
 API_PREFIX = "/api/v1"
 
@@ -33,6 +39,7 @@ def create_app(
     *,
     google: GoogleIdentityProvider | None = None,
     clock: Clock | None = None,
+    embedder: Embedder | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
@@ -59,6 +66,16 @@ def create_app(
         client_secret=settings.google_client_secret,
         redirect_uri=settings.google_redirect_uri,
     )
+    app.state.storage = LocalFileStorage(settings.storage_dir)
+    app.state.parser = DefaultDocumentParser()
+    app.state.chunker = TiktokenChunker()
+    app.state.embedder = embedder or OpenAIEmbedder(
+        api_key=settings.openai_api_key,
+        model=settings.openai_embedding_model,
+        dimensions=settings.embedding_dim,
+        timeout_s=settings.openai_timeout_s,
+        max_retries=settings.openai_max_retries,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
@@ -75,6 +92,7 @@ def create_app(
     app.include_router(applications.router, prefix=API_PREFIX)
     app.include_router(interviews.router, prefix=API_PREFIX)
     app.include_router(dashboard.router, prefix=API_PREFIX)
+    app.include_router(knowledge.router, prefix=API_PREFIX)
     return app
 
 

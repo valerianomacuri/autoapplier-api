@@ -1,4 +1,7 @@
+import hashlib
+import math
 import os
+import re
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -67,13 +70,33 @@ def identity(
     )
 
 
+class FakeEmbedder:
+    """Embedder determinista sin red: bolsa de palabras hasheada, normalizada."""
+
+    def __init__(self, dim: int = 1536):
+        self._dim = dim
+
+    def _embed(self, text: str) -> list[float]:
+        vec = [0.0] * self._dim
+        for token in re.findall(r"\w+", text.lower()):
+            vec[int(hashlib.md5(token.encode()).hexdigest(), 16) % self._dim] += 1.0
+        norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+        return [x / norm for x in vec]
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._embed(t) for t in texts]
+
+    async def embed_query(self, text: str) -> list[float]:
+        return self._embed(text)
+
+
 @pytest.fixture
 def fake_google() -> FakeGoogle:
     return FakeGoogle()
 
 
 @pytest.fixture
-async def app(fake_google: FakeGoogle):
+async def app(fake_google: FakeGoogle, tmp_path):
     base = Settings()
     settings = base.model_copy(
         update={
@@ -82,9 +105,11 @@ async def app(fake_google: FakeGoogle):
             "fernet_key": Fernet.generate_key().decode(),
             "admin_emails": ADMIN_EMAIL,
             "app_env": "dev",
+            "storage_dir": str(tmp_path / "storage"),
+            "min_score": 0.0,
         }
     )
-    application = create_app(settings, google=fake_google)
+    application = create_app(settings, google=fake_google, embedder=FakeEmbedder())
     async with application.router.lifespan_context(application):
         async with application.state.engine.begin() as conn:
             await conn.execute(text("TRUNCATE users CASCADE"))
