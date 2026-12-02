@@ -12,6 +12,7 @@ from autoapplier.infrastructure.agent.guardrails.output import (
     parse_email,
 )
 from autoapplier.infrastructure.agent.nodes.common import (
+    USER_EMAIL_KEY,
     ai_message,
     configurable,
     emit,
@@ -132,7 +133,7 @@ def make_validate_output(deps: AgentDeps):
         draft = state.get("email_draft") or {}
         answers = state.get("interview_answers", [])
         job = state.get("job") or {}
-        allowed_emails = [configurable(config).get("user_email", ""), job.get("contact_email")]
+        allowed_emails = [configurable(config).get(USER_EMAIL_KEY, ""), job.get("contact_email")]
         problems = (
             check_email(
                 draft.get("subject", ""),

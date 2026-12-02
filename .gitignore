@@ -9,3 +9,7 @@ dist/
 .ruff_cache/
 storage/*
 !storage/.gitkeep
+evals/reports/*
+!evals/reports/.gitkeep
+.deepeval/
+.deepeval_telemetry.txt

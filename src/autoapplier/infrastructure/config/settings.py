@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     openai_timeout_s: int = 60
     openai_max_retries: int = 3
     openai_max_output_tokens: int = 2_000  # tope de tokens de salida por llamada (costes)
+    # "none" desactiva el razonamiento (gpt-6-luna): sin tokens ocultos que agoten el límite de
+    # salida. Vacío = no enviar el parámetro (modelos que no lo soportan, p. ej. gpt-4.1-mini).
+    openai_reasoning_effort: str = ""
     openai_moderation_model: str = "omni-moderation-latest"
 
     agent_max_tool_calls: int = 4  # llamadas a search_knowledge_base por run
@@ -47,6 +50,8 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""
     langsmith_project: str = "autoapplier-dev"
+    langsmith_hide_inputs: bool = False  # producción: no enviar prompts/CV a LangSmith
+    langsmith_hide_outputs: bool = False
 
     storage_dir: str = "./storage"
     max_upload_mb: int = 10

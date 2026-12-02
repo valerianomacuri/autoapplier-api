@@ -271,6 +271,23 @@ async def test_save_job_intent_goes_straight_to_confirmation(
     assert len(await _jobs(client, a)) == 1
 
 
+async def test_run_is_tagged_with_intent_for_langsmith(
+    client, fake_google, new_client, fake_llm, monkeypatch
+):
+    tagged: list[tuple[object, list[str]]] = []
+    monkeypatch.setattr(
+        "autoapplier.infrastructure.agent.runner.tag_run",
+        lambda run_id, tags: tagged.append((run_id, tags)),
+    )
+    a, _ = await _two_users(fake_google, new_client)
+    fake_llm.routes = [route("save_job")]
+    conv = await _new_conversation(client, a)
+
+    await _send(client, a, conv)
+
+    assert [tags for _, tags in tagged] == [["intent:save_job"]]
+
+
 # --- respuestas de entrevista -----------------------------------------------------------------
 
 

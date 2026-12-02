@@ -17,6 +17,7 @@ dependencies = [
     "langchain-text-splitters>=1.2.0",
     "langgraph>=1.2.25",
     "langgraph-checkpoint-postgres>=3.2.1",
+    "langsmith>=0.16.4",
     "pgvector>=0.5.1",
     "psycopg[binary,pool]>=3.3.9",
     "pydantic-settings>=2.16.3",
@@ -35,9 +36,11 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "deepeval>=4.3.7",
     "httpx>=0.29.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "ragas>=0.4.4",
     "ruff>=0.17.6",
 ]
 

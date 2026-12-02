@@ -1,0 +1,61 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1361 >>
+stream
+BT
+/F1 11 Tf
+14 TL
+50 780 Td
+(Marina Quiroga - Senior Backend Engineer) '
+(Santiago, Chile - marina.quiroga@example.com) '
+() '
+(PERFIL) '
+(Ingeniera de software con 7 anos de experiencia en backends en Python \(FastAPI, Django,) '
+(Flask\), datos en tiempo real con Kafka y nube en AWS. Lidera equipos de hasta 4 personas.) '
+() '
+(EXPERIENCIA) '
+(Tramo Labs - Senior Backend Engineer \(mar 2023 - actualidad\)) '
+(- Rediseno del pipeline de telemetria con Kafka: de 4.000 a 25.000 eventos/s.) '
+(- Reduccion del 32% del coste de AWS \(ECS, Graviton\) y observabilidad con OpenTelemetry.) '
+(Logistica Andina - Backend Engineer \(feb 2021 - feb 2023\)) '
+(- API de tracking de envios \(Django REST, Celery, Redis\); p95 de 1,8 s a 240 ms.) '
+(- Migracion de un monolito a 5 servicios; optimizador de rutas con OR-Tools \(-11% km\).) '
+(Nubecore - Software Developer \(ene 2019 - ene 2021\)) '
+(- Conciliacion bancaria en Python/Pandas: 90% automatizado; 3 pasarelas de pago.) '
+(- Panel interno en React; cobertura de pruebas del 55% al 85%.) '
+() '
+(FORMACION) '
+(Ingenieria Civil en Informatica - Universidad Tecnica del Sur \(2014 - 2018\)) '
+(AWS Solutions Architect - Associate \(2022\)) '
+() '
+(HABILIDADES) '
+(Python, FastAPI, Django, PostgreSQL, Kafka, Redis, Celery, Docker, Terraform, AWS, React.) '
+(Idiomas: espanol \(nativo\), ingles \(C1\).) '
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001654 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1751
+%%EOF

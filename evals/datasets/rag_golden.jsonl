@@ -1,0 +1,25 @@
+{"user_input": "¿En qué empresa trabajas actualmente y con qué cargo?", "reference": "Trabaja en Tramo Labs como Senior Backend Engineer desde marzo de 2023."}
+{"user_input": "¿Cuánto aumentaste el throughput del pipeline de telemetría en Tramo Labs?", "reference": "Rediseñó el pipeline con Kafka y Python (aiokafka) y pasó de 4.000 a 25.000 eventos por segundo sin aumentar el número de nodos."}
+{"user_input": "¿Cómo redujiste los costes de AWS en Tramo Labs?", "reference": "Redujo el coste mensual de AWS un 32 % mediante autoscaling en ECS, instancias Graviton y retención diferenciada de datos."}
+{"user_input": "¿Qué herramientas de observabilidad introdujiste y qué resultado tuvo?", "reference": "Introdujo OpenTelemetry y Grafana con trazas distribuidas y alertas por SLO; el tiempo medio de detección de incidentes bajó de 40 a 9 minutos."}
+{"user_input": "¿A cuántas personas lideras?", "reference": "Lidera un equipo de 4 personas en el área de plataforma de datos de Tramo Labs."}
+{"user_input": "¿Qué tecnologías usas en tu puesto actual?", "reference": "Python 3.12, FastAPI, PostgreSQL, Kafka, AWS (ECS, RDS, S3), Terraform y Grafana."}
+{"user_input": "¿Qué hiciste en Logística Andina?", "reference": "Fue Backend Engineer entre febrero de 2021 y febrero de 2023: construyó la API de tracking de envíos, lideró la migración de un monolito a 5 servicios y creó un optimizador de rutas."}
+{"user_input": "¿Cuánto mejoraste el rendimiento de las consultas de seguimiento de envíos?", "reference": "El p95 bajó de 1,8 s a 240 ms gracias a índices, consultas optimizadas y caché en Redis."}
+{"user_input": "¿Qué resultado tuvo el optimizador de rutas que implementaste?", "reference": "Con Google OR-Tools redujo un 11 % los kilómetros recorridos por la flota, y el tiempo de planificación manual pasó de 3 horas a 10 minutos."}
+{"user_input": "¿Cuántas consultas diarias atendía la API de tracking que construiste?", "reference": "Atendía unas 1,2 millones de consultas diarias."}
+{"user_input": "¿Has hecho mentoría a otras personas?", "reference": "Sí, en Logística Andina hizo mentoría a 2 desarrolladores junior con revisiones de código semanales y un plan de aprendizaje, y ambos pasaron a trabajar de forma autónoma en el equipo."}
+{"user_input": "¿Qué stack usaste en Logística Andina?", "reference": "Python, Django REST Framework, Celery, Redis, PostgreSQL, Docker y GitHub Actions."}
+{"user_input": "¿Qué hiciste en Nubecore?", "reference": "Fue Software Developer entre enero de 2019 y enero de 2021 en una fintech de pagos: desarrolló un servicio de conciliación bancaria, integró 3 pasarelas de pago y construyó un panel interno en React."}
+{"user_input": "¿Qué porcentaje de la conciliación bancaria lograste automatizar?", "reference": "Automatizó el 90 % de la conciliación manual del equipo de finanzas, con Python y Pandas."}
+{"user_input": "¿Cómo mejoraste la calidad de las pruebas en Nubecore?", "reference": "Subió la cobertura de pruebas con pytest del 55 % al 85 %."}
+{"user_input": "¿Qué estudiaste y dónde?", "reference": "Estudió Ingeniería Civil en Informática en la Universidad Técnica del Sur entre 2014 y 2018."}
+{"user_input": "¿Tienes alguna certificación de nube?", "reference": "Sí, la certificación AWS Solutions Architect – Associate, obtenida en 2022."}
+{"user_input": "¿Qué idiomas hablas?", "reference": "Español nativo e inglés con nivel C1; trabaja a diario con equipos en inglés."}
+{"user_input": "¿Dónde vives y qué modalidad de trabajo aceptas?", "reference": "Vive en Santiago, Chile, y está disponible para trabajo remoto o híbrido."}
+{"user_input": "¿Qué es TrazaFlota y cuál fue tu papel?", "reference": "TrazaFlota es un panel de telemetría en tiempo real para flotas, con backend en FastAPI y aiokafka que publica por WebSocket a un mapa en vivo. Marina fue la responsable técnica."}
+{"user_input": "¿Qué es DocuChat?", "reference": "Es un proyecto personal de chat con documentos PDF usando RAG: LangChain, embeddings de OpenAI, pgvector en PostgreSQL y una API en FastAPI, con evaluación en Ragas (faithfulness de 0,88). Es de código abierto con licencia MIT."}
+{"user_input": "¿Tienes experiencia con RAG o sistemas de recuperación?", "reference": "Sí, construyó DocuChat, un chat con PDFs con RAG usando LangChain, embeddings de OpenAI, pgvector, chunking por tokens y recuperación MMR, evaluado con Ragas."}
+{"user_input": "¿Qué es PyBudget y qué tracción tiene?", "reference": "PyBudget es una herramienta de línea de comandos en Python para finanzas personales, hecha con Typer y SQLite. Tiene 340 estrellas en GitHub y 12 contribuidores externos."}
+{"user_input": "¿Qué logro tuviste con Climapp?", "reference": "Climapp es una PWA en React y TypeScript con alertas climáticas por comuna; ganó el primer lugar en un hackathon universitario con 40 equipos en 2018."}
+{"user_input": "¿En qué proyecto resolviste restricciones de capacidad y ventanas horarias?", "reference": "RutaÓptima, en Logística Andina: un problema de ruteo de vehículos con ventanas horarias y capacidad resuelto con Google OR-Tools, ejecutado como tarea de Celery cada madrugada."}

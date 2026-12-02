@@ -13,6 +13,11 @@ from autoapplier.infrastructure.agent.deps import AgentDeps
 
 VISIBLE_NODES = frozenset({"draft_email", "answer_questions", "respond_help"})
 
+# Claves de `configurable` con datos personales. El prefijo `__` impide que LangChain las copie a
+# la metadata de las trazas de LangSmith (copia las claves de `configurable` que no lo tengan).
+USER_NAME_KEY = "__user_name"
+USER_EMAIL_KEY = "__user_email"
+
 STATUS_LABELS = {
     "guardrails": "Revisando tu mensaje…",
     "routing": "Entendiendo tu solicitud…",
@@ -74,7 +79,7 @@ async def render(
     return await prompt.ainvoke(
         {
             "today": deps.clock.now().date().isoformat(),
-            "user_name": configurable(config).get("user_name", ""),
+            "user_name": configurable(config).get(USER_NAME_KEY, ""),
             "context": context,
             **extra,
         }

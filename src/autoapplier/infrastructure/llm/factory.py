@@ -39,6 +39,10 @@ class OpenAiLlmProvider:
             max_retries=self._s.openai_max_retries,
             max_tokens=self._s.openai_max_output_tokens,
             streaming=streaming,
+            # solo el modelo principal: el de respaldo puede no soportar el parámetro (400)
+            reasoning_effort=(self._s.openai_reasoning_effort or None)
+            if model == self._s.openai_chat_model
+            else None,
             # sin clave la app arranca igual (el grafo se construye en el lifespan); la llamada
             # fallará con 401 y el runner la reportará como `error` SSE
             api_key=self._s.openai_api_key or "not-configured",

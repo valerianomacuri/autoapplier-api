@@ -1,0 +1,10 @@
+{"id": "iq-01", "questions": ["Cuéntame de un proyecto en el que hayas mejorado el rendimiento de un sistema."]}
+{"id": "iq-02", "questions": ["¿Cómo has trabajado con Kafka o sistemas de mensajería?", "¿Qué desafíos encontraste al escalar un pipeline de datos?"]}
+{"id": "iq-03", "questions": ["Describe una situación en la que lideraste a un equipo técnico."]}
+{"id": "iq-04", "questions": ["¿Qué experiencia tienes con AWS e infraestructura como código?"]}
+{"id": "iq-05", "questions": ["Tell me about a time you reduced infrastructure costs.", "How do you approach observability in production systems?"]}
+{"id": "iq-06", "questions": ["¿Has hecho mentoría a personas con menos experiencia? Cuéntame cómo fue."]}
+{"id": "iq-07", "questions": ["¿Qué experiencia tienes con proyectos de RAG o LLMs?", "¿Cómo evalúas la calidad de un sistema RAG?", "¿Qué haces para evitar alucinaciones?"]}
+{"id": "iq-08", "questions": ["Cuéntame de una migración compleja que hayas dirigido, por ejemplo de un monolito a servicios."]}
+{"id": "iq-09", "questions": ["¿Cómo garantizas la calidad del código y qué estrategia de pruebas sigues?"]}
+{"id": "iq-10", "questions": ["¿Qué proyecto de código abierto o personal te enorgullece más y por qué?", "¿Cuál es tu mayor fortaleza técnica?"]}

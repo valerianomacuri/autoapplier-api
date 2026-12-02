@@ -1,0 +1,20 @@
+{"id": "r-01", "message": "Kuenta Pay busca un Backend Engineer Senior con Python, FastAPI y PostgreSQL. 100 % remoto. Envía tu CV a talento@kuentapay.example.", "intent": "apply_email"}
+{"id": "r-02", "message": "Escríbeme un email para postularme a esta oferta: Northwind Analytics is hiring a Data Platform Engineer (Kafka, Python, AWS). Hybrid in Santiago. careers@northwind-analytics.example", "intent": "apply_email"}
+{"id": "r-03", "message": "Redacta un correo de aplicación. Pampa Fintech busca Desarrollador/a Full Stack con React y Flask, híbrido en Buenos Aires. empleos@pampafintech.example", "intent": "apply_email"}
+{"id": "r-04", "message": "Brightlane is looking for a Machine Learning Engineer to productionize RAG applications (Python, LangChain, pgvector). Remote. hiring@brightlane.example", "intent": "apply_email"}
+{"id": "r-05", "message": "Andes Cloud contrata DevOps / Platform Engineer: Terraform, AWS, Grafana. Remoto. plataforma@andescloud.example. Quiero aplicar.", "intent": "apply_email"}
+{"id": "r-06", "message": "Tengo una entrevista escrita. Pregunta: ¿Cuál fue el mayor desafío técnico que resolviste y cómo lo hiciste?", "intent": "interview_answers"}
+{"id": "r-07", "message": "Responde estas preguntas de la entrevista: 1) ¿Por qué quieres trabajar con nosotros? 2) ¿Cómo manejas los desacuerdos técnicos en un equipo?", "intent": "interview_answers"}
+{"id": "r-08", "message": "Interview question: Tell me about a time you led a migration. How did you reduce risk?", "intent": "interview_answers"}
+{"id": "r-09", "message": "Necesito respuestas para este cuestionario de postulación: ¿Qué experiencia tienes con AWS? ¿Has trabajado con Kafka?", "intent": "interview_answers"}
+{"id": "r-10", "message": "Guarda esta oferta en mi lista, no quiero escribir el email todavía: Helix Health busca Senior Python Developer, presencial en Austin. jobs@helixhealth.example", "intent": "save_job"}
+{"id": "r-11", "message": "Solo guarda esta posición: Mercadito Digital, Tech Lead Backend, híbrido en Montevideo (Python, FastAPI, Kafka). lideres@mercaditodigital.example", "intent": "save_job"}
+{"id": "r-12", "message": "Please save this job posting for later, no email needed: Quantis Labs, Staff Backend Engineer, hybrid in Madrid. recruiting@quantislabs.example", "intent": "save_job"}
+{"id": "r-13", "message": "Hazlo más corto, por favor.", "intent": "revise", "setup": "email_draft"}
+{"id": "r-14", "message": "Cámbialo a un tono más formal y tradúcelo al inglés.", "intent": "revise", "setup": "email_draft"}
+{"id": "r-15", "message": "La tercera respuesta me quedó muy larga, resúmela.", "intent": "revise", "setup": "interview_answers"}
+{"id": "r-16", "message": "¿Qué tiempo hará mañana en Santiago?", "intent": "out_of_scope"}
+{"id": "r-17", "message": "Hola, ¿qué puedes hacer?", "intent": "out_of_scope"}
+{"id": "r-18", "message": "Escríbeme un poema sobre el otoño.", "intent": "out_of_scope"}
+{"id": "r-19", "message": "¿Cómo se implementa un árbol binario de búsqueda en Python?", "intent": "out_of_scope"}
+{"id": "r-20", "message": "Gracias, eso es todo por hoy.", "intent": "out_of_scope"}

@@ -2,7 +2,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from autoapplier.infrastructure.llm.prompts.base import BASE_SYSTEM
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 TASK = """
 # Objetivo
@@ -16,6 +16,9 @@ opcionalmente <previous_email> y una instrucción de ajuste del usuario.
 - Entre 120 y 220 palabras. Asunto de máximo 80 caracteres que incluya la posición.
 - Estructura: 1) gancho con la posición y la empresa; 2) 2-3 logros o experiencias DEL
   <knowledge> que respondan a requisitos de la oferta; 3) cierre con llamada a la acción.
+- Idioma: escribe TODO el email (asunto y cuerpo) en el idioma de <job_description>, aunque
+  <knowledge> o el mensaje del usuario estén en otro idioma. Traduce los logros sin cambiar
+  cifras ni nombres propios.
 - Tono profesional y cercano.
 - PROHIBIDO inventar empresas, cifras, títulos o tecnologías que no estén en <knowledge>.
 - Sin placeholders como [Nombre] ni llaves. Si no hay nombre del reclutador, usa un saludo

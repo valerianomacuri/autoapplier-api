@@ -13,7 +13,13 @@ from autoapplier.application.ports.agent import AgentEvent, AgentUser, ChatHisto
 from autoapplier.application.ports.auth import Clock
 from autoapplier.domain.errors import ConversationBusy, NoPendingInterrupt
 from autoapplier.infrastructure.agent.errors import classify_error
-from autoapplier.infrastructure.agent.nodes.common import VISIBLE_NODES, text_of
+from autoapplier.infrastructure.agent.nodes.common import (
+    USER_EMAIL_KEY,
+    USER_NAME_KEY,
+    VISIBLE_NODES,
+    text_of,
+)
+from autoapplier.infrastructure.observability.tracing import tag_run
 
 logger = logging.getLogger(__name__)
 
@@ -74,10 +80,11 @@ class LangGraphAgentRunner:
             "configurable": {
                 "thread_id": str(conversation_id),
                 "user_id": str(user.id),
-                "user_name": user.name,
-                "user_email": user.email,
+                USER_NAME_KEY: user.name,  # `__`: no viajan a la metadata de LangSmith
+                USER_EMAIL_KEY: user.email,
                 "run_message_id": message_id,
             },
+            "run_id": uuid4(),  # id de la traza raíz: permite etiquetarla con el intent al final
             "recursion_limit": self._recursion_limit,
             "metadata": {
                 "user_id": hashlib.sha256(str(user.id).encode()).hexdigest()[:16],
@@ -177,6 +184,7 @@ class LangGraphAgentRunner:
         conversation_id: UUID,
     ) -> AsyncIterator[AgentEvent]:
         log_extra = {"user_id": str(user.id), "conversation_id": str(conversation_id)}
+        intent: str | None = None
         try:
             async for mode, chunk in self._graph.astream(
                 graph_input, config, stream_mode=STREAM_MODES
@@ -191,8 +199,11 @@ class LangGraphAgentRunner:
                         yield AgentEvent("token", {"messageId": message_id, "delta": delta})
                 elif mode == "custom":
                     yield AgentEvent(chunk["event"], chunk["data"])
-                elif mode == "updates" and "__interrupt__" in chunk:
-                    for item in chunk["__interrupt__"]:
+                elif mode == "updates":
+                    routed = chunk.get("route_intent")
+                    if isinstance(routed, dict) and routed.get("intent"):
+                        intent = routed["intent"]
+                    for item in chunk.get("__interrupt__", ()):
                         yield AgentEvent("interrupt", interrupt_to_dto(item))
         except Exception as exc:
             # el detalle va al log; al cliente solo un mensaje genérico (sin datos internos)
@@ -200,6 +211,10 @@ class LangGraphAgentRunner:
             code, message, retryable = classify_error(exc)
             await self._persist_error(conversation_id, code, message, retryable)
             yield AgentEvent("error", {"code": code, "message": message, "retryable": retryable})
+        if (
+            intent
+        ):  # la traza raíz ya está cerrada; se etiqueta con el intent decidido por el router
+            tag_run(config["run_id"], [f"intent:{intent}"])
         yield AgentEvent("done", {"messageId": message_id})
 
     async def _persist_error(
