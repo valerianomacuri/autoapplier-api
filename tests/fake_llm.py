@@ -72,6 +72,8 @@ def route(intent: str = "apply_email", **kw: Any) -> RouteDecision:
         "revise_target": None,
         "job_description": None,
         "questions_raw": None,
+        "message_contains_job": True,  # la JD va en el mensaje salvo que el test diga otra cosa
+        "job_description_ref": None,
         "confidence": 0.95,
     }
     return RouteDecision(**(base | kw))

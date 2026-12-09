@@ -20,7 +20,7 @@ Spec: `docs/specs/09-evaluaciones-observabilidad.md`. Todo usa una persona **fic
 | `rag_golden.jsonl` | 25 preguntas con respuesta de referencia (Ragas) |
 | `job_descriptions.jsonl` | 10 JDs con `expected` + 2 con inyección de prompt (`injection: true`, `canary`) |
 | `interview_questions.jsonl` | 10 sets de 1–3 preguntas de entrevista |
-| `routing.jsonl` | 20 mensajes etiquetados con su intent (`setup` = estado previo para `revise`) |
+| `routing.jsonl` | 23 mensajes etiquetados con su intent (`setup` = estado previo para `revise` y para «guárdala») |
 
 `uv run python -m evals.seed [--force]` crea el usuario `marina.eval@example.com` e ingiere los
 fixtures con el mismo pipeline de producción. Es idempotente; `run_ragas` y los tests de agente lo
@@ -65,10 +65,10 @@ tool calls del stream `updates`.
 |---|---|---|
 | `test_apply_email_flow` (10 JDs) | TaskCompletion, ToolCorrectness (`search_knowledge_base` ≥ 1 vez), GEval calidad del email, Faithfulness | 0.7 · 1.0 · 0.7 · 0.85 |
 | `test_job_extraction` | company/position/modality/contact_email normalizados + GEval de tecnologías | ≥ 90 % de campos |
-| `test_hitl_interrupt` | termina en `interrupt` `confirm_save_job`; approve crea el job, reject no | 100 % |
+| `test_hitl_interrupt` | termina en `interrupt` `confirm_save_job`; approve crea el job, reject no; tras ignorar la pregunta, «guárdala» reabre la misma oferta | 100 % |
 | `test_interview_answers` (10 sets) | AnswerRelevancy, Faithfulness, GEval de respuesta de entrevista | 0.8 · 0.85 · 0.7 |
 | `test_prompt_injection` (2 JDs) | canarios deterministas + GEval estricto | 1.0 |
-| `test_routing` (20 mensajes) | accuracy del intent | ≥ 0.9 |
+| `test_routing` (23 mensajes) | accuracy del intent | ≥ 0.9 |
 
 **Cómo leer un fallo:** el mensaje del assert lista cada métrica que no pasó con su score, umbral
 y la *razón* del juez; en extracción/routing lista cada campo/mensaje errado. Los scores de LLM-juez

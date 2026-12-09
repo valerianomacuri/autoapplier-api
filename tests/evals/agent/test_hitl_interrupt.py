@@ -39,6 +39,28 @@ async def test_hitl_approve_creates_job(harness):
     assert await _job_count(harness) == before + 1
 
 
+async def test_hitl_ignored_question_can_be_saved_later(harness):
+    """Ignorar la pregunta equivale a rechazarla; «guárdala» reabre la misma oferta."""
+    before = await _job_count(harness)
+    first = await harness.send(PROMPT)
+    assert first.interrupt
+
+    # el runner resuelve así el interrupt cuando llega otro mensaje (el arnés no pasa por él)
+    ignored = await harness.resume(first, "reject")
+    assert ignored.state.get("job_decision") == "rejected"
+    assert ignored.state.get("job")  # rechazar no descarta la oferta
+
+    again = await harness.send("guárdala", conversation_id=first.conversation_id)
+    assert again.interrupt
+    assert again.interrupt["type"] == "confirm_save_job"
+    assert again.interrupt["job"]["company"] == first.interrupt["job"]["company"]
+    assert again.interrupt["job"]["position"]
+
+    done = await harness.resume(again, "approve")
+    assert done.state.get("saved_job_id")
+    assert await _job_count(harness) == before + 1
+
+
 async def test_hitl_reject_does_not_create_job(harness):
     before = await _job_count(harness)
     run = await harness.send(PROMPT)

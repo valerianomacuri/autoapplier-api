@@ -14,6 +14,8 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, trim_me
 KNOWLEDGE_BUDGET = 3_000
 UNTRUSTED_BUDGET = 4_000
 HISTORY_BUDGET = 2_000
+RECENT_MESSAGES = 10  # ventana donde se busca una oferta ya enviada (`save_job` sin oferta)
+RECENT_PREVIEW_CHARS = 400
 _ENCODING = "cl100k_base"
 
 
@@ -93,6 +95,37 @@ def format_history(messages: Sequence[AnyMessage], budget: int = HISTORY_BUDGET)
         for m in trimmed
     ]
     return wrap_untrusted("history", "\n".join(lines), budget) if lines else ""
+
+
+def _recent_window(messages: Sequence[AnyMessage]) -> list[AnyMessage]:
+    """Los últimos `RECENT_MESSAGES` mensajes visibles, sin el último del usuario (va aparte)."""
+    visible = [m for m in messages if isinstance(m, HumanMessage | AIMessage)]
+    if visible and isinstance(visible[-1], HumanMessage):
+        visible = visible[:-1]
+    return visible[-RECENT_MESSAGES:]
+
+
+def format_recent_messages(messages: Sequence[AnyMessage]) -> str:
+    """Últimos mensajes numerados `[n]` para que el router señale en cuál está la oferta.
+
+    El texto va recortado (solo sirve para reconocerla); el texto completo se recupera después
+    con `recent_user_message`, así que una oferta larga no se pierde por el recorte.
+    """
+    lines = [
+        f"[{n}] {'Usuario' if isinstance(m, HumanMessage) else 'Asistente'}: "
+        f"{str(m.content)[:RECENT_PREVIEW_CHARS]}"
+        for n, m in enumerate(_recent_window(messages), start=1)
+    ]
+    return wrap_untrusted("recent_messages", "\n".join(lines)) if lines else ""
+
+
+def recent_user_message(messages: Sequence[AnyMessage], ref: int | None) -> str | None:
+    """Texto completo del mensaje del usuario `[ref]` de `format_recent_messages`, o None."""
+    window = _recent_window(messages)
+    if ref is None or not 1 <= ref <= len(window):
+        return None
+    message = window[ref - 1]
+    return str(message.content).strip() or None if isinstance(message, HumanMessage) else None
 
 
 def build_context(

@@ -1,8 +1,9 @@
-"""Precisión del router de intents (20 mensajes etiquetados)."""
+"""Precisión del router de intents (23 mensajes etiquetados)."""
 
 from uuid import uuid4
 
 from evals.common import load_jsonl
+from langchain_core.messages import AIMessage, HumanMessage
 from tests.evals.agent import metrics
 
 MESSAGES = load_jsonl("routing.jsonl")
@@ -16,6 +17,19 @@ PRIMING = {
             "body": "Hola, me interesa la posición de Backend Engineer. Tengo 7 años de experiencia.",  # noqa: E501
             "raw_text": "Asunto: Postulación Backend Engineer\n\nHola, me interesa la posición.",
         }
+    },
+    # una JD ya enviada y su borrador: «guárdala» debe ser `save_job` aunque no traiga la oferta
+    "job": {
+        "messages": [
+            HumanMessage(
+                content="Acme busca Backend Engineer Senior (Python, FastAPI). Remoto.",
+                id="prime-jd",
+            ),
+            AIMessage(content="Asunto: Postulación Backend Engineer\n\nHola.", id="prime-draft"),
+        ],
+        "job_description": "Acme busca Backend Engineer Senior (Python, FastAPI). Remoto.",
+        "job": {"company": "Acme", "position": "Backend Engineer", "technologies": ["Python"]},
+        "job_decision": "rejected",
     },
     "interview_answers": {
         "interview_answers": [

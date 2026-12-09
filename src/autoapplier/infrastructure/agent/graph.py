@@ -18,7 +18,11 @@ from autoapplier.infrastructure.agent.nodes.guardrail import (
 )
 from autoapplier.infrastructure.agent.nodes.job import make_confirm_save_job, make_save_job
 from autoapplier.infrastructure.agent.nodes.research import make_research, make_research_tools
-from autoapplier.infrastructure.agent.nodes.routing import make_respond_help, make_route_intent
+from autoapplier.infrastructure.agent.nodes.routing import (
+    make_respond_help,
+    make_respond_no_job,
+    make_route_intent,
+)
 from autoapplier.infrastructure.agent.nodes.writing import (
     make_answer_questions,
     make_draft_email,
@@ -60,16 +64,25 @@ def _after_guardrail(state: AgentState) -> str:
 
 
 def _after_route(state: AgentState) -> str:
+    intent = state.get("intent")
+    if intent == "save_job":
+        # `route_intent` ya eligió la JD: la procesada (se reutiliza), una por extraer o ninguna
+        if state.get("job"):
+            return "confirm_save_job"
+        return "extract_job" if state.get("job_description") else "respond_no_job"
     return {
         "apply_email": "extract_job",
-        "save_job": "extract_job",
         "interview_answers": "parse_questions",
         "revise": "research",
-    }.get(state.get("intent") or "", "respond_help")
+    }.get(intent or "", "respond_help")
 
 
 def _after_extract(state: AgentState) -> str:
-    return "confirm_save_job" if state.get("intent") == "save_job" else "research"
+    if state.get("intent") != "save_job":
+        return "research"
+    job = state.get("job") or {}
+    # sin empresa ni posición no hay nada que guardar: no se abre una tarjeta vacía
+    return "confirm_save_job" if job.get("company") or job.get("position") else "respond_no_job"
 
 
 def _writer(state: AgentState) -> str:
@@ -121,6 +134,7 @@ def build_graph(
     g.add_node("respond_blocked", make_respond_blocked(deps))
     g.add_node("route_intent", make_route_intent(deps), retry_policy=retry)
     g.add_node("respond_help", make_respond_help(deps), retry_policy=retry)
+    g.add_node("respond_no_job", make_respond_no_job(deps))
     g.add_node("extract_job", make_extract_job(deps), retry_policy=retry)
     g.add_node("parse_questions", make_parse_questions(deps), retry_policy=retry)
     g.add_node("research", make_research(deps, tool), retry_policy=retry)
@@ -139,10 +153,20 @@ def build_graph(
     g.add_conditional_edges(
         "route_intent",
         _after_route,
-        ["extract_job", "parse_questions", "research", "respond_help"],
+        [
+            "extract_job",
+            "parse_questions",
+            "research",
+            "confirm_save_job",
+            "respond_no_job",
+            "respond_help",
+        ],
     )
     g.add_edge("respond_help", END)
-    g.add_conditional_edges("extract_job", _after_extract, ["confirm_save_job", "research"])
+    g.add_edge("respond_no_job", END)
+    g.add_conditional_edges(
+        "extract_job", _after_extract, ["confirm_save_job", "research", "respond_no_job"]
+    )
     g.add_edge("parse_questions", "research")
     g.add_conditional_edges(
         "research",

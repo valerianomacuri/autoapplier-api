@@ -271,6 +271,126 @@ async def test_save_job_intent_goes_straight_to_confirmation(
     assert len(await _jobs(client, a)) == 1
 
 
+def _save_it(**kw):
+    """El router entiende «guárdala»: save_job con la JD fuera del mensaje."""
+    return route("save_job", message_contains_job=False, **kw)
+
+
+async def test_save_after_ignoring_the_question_reuses_the_last_job(
+    client, fake_google, new_client, fake_llm
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    assert _interrupt(await _send(client, a, conv))  # pregunta automática tras el borrador
+
+    fake_llm.routes = [route("out_of_scope")]  # otro mensaje = rechazo implícito
+    await _send(client, a, conv, "¿qué tiempo hace?")
+    assert (await _history(client, a, conv))["pendingInterrupt"] is None
+
+    extractions = fake_llm.calls.count("ExtractedJob")
+    fake_llm.routes = [_save_it()]
+    events = await _send(client, a, conv, "guárdala")
+
+    job = _interrupt(events)["payload"]["job"]
+    assert (job["company"], job["position"]) == ("Acme", "Backend Engineer")
+    assert job["technologies"]  # no es una tarjeta vacía
+    assert fake_llm.calls.count("ExtractedJob") == extractions  # se reutiliza, no se re-extrae
+    pending = _interrupt(events)
+    saved = await _resume(client, a, conv, pending["id"])
+    assert "job_saved" in kinds(saved)
+    assert [j["company"] for j in await _jobs(client, a)] == ["Acme"]
+
+
+async def test_save_without_any_job_says_there_is_none(client, fake_google, new_client, fake_llm):
+    a, _ = await _two_users(fake_google, new_client)
+    fake_llm.routes = [_save_it()]
+    conv = await _new_conversation(client, a)
+
+    events = await _send(client, a, conv, "guárdala")
+
+    assert "interrupt" not in kinds(events)
+    assert "ExtractedJob" not in fake_llm.calls
+    history = await _history(client, a, conv)
+    assert "ninguna job description" in history["messages"][-1]["content"]
+    assert history["pendingInterrupt"] is None
+    assert await _jobs(client, a) == []
+
+
+async def test_save_uses_the_latest_job_description(client, fake_google, new_client, fake_llm):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    fake_llm.jobs = [extracted_job(company="Acme"), extracted_job(company="Globex")]
+    await _send(client, a, conv)  # JD A (apply_email)
+    await _send(client, a, conv, "Globex busca Backend Engineer. jobs@globex.io")  # JD B
+
+    fake_llm.routes = [_save_it()]
+    events = await _send(client, a, conv, "guárdala")
+
+    assert _interrupt(events)["payload"]["job"]["company"] == "Globex"
+
+
+async def test_save_finds_a_job_sent_earlier_in_the_last_10_messages(
+    client, fake_google, new_client, fake_llm
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    # la JD llega pero el router la clasifica mal: queda en el historial, no en el estado
+    fake_llm.routes = [route("out_of_scope")]
+    await _send(client, a, conv)
+
+    fake_llm.routes = [_save_it(job_description_ref=1)]
+    events = await _send(client, a, conv, "guarda la job position")
+
+    assert _interrupt(events)["payload"]["job"]["company"] == "Acme"
+    assert fake_llm.calls.count("ExtractedJob") == 1  # se extrajo del mensaje señalado
+
+
+async def test_save_ignores_a_reference_outside_the_window_or_to_the_assistant(
+    client, fake_google, new_client, fake_llm
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    fake_llm.routes = [route("out_of_scope")]
+    await _send(client, a, conv)  # [1] usuario: JD, [2] asistente: ayuda
+
+    for ref in (2, 99, 0, None):  # asistente, fuera de rango, cero, sin referencia
+        fake_llm.routes = [_save_it(job_description_ref=ref)]
+        events = await _send(client, a, conv, "guárdala")
+        assert "interrupt" not in kinds(events), ref
+    assert await _jobs(client, a) == []
+
+
+async def test_save_keeps_the_email_draft_for_later_revisions(
+    client, fake_google, new_client, fake_llm
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    pending = _interrupt(await _send(client, a, conv))
+    await _resume(client, a, conv, pending["id"], decision="reject")
+
+    fake_llm.routes = [_save_it()]
+    assert _interrupt(await _send(client, a, conv, "guárdala"))
+
+    fake_llm.routes = [route("revise", revise_target="email")]
+    fake_llm.emails = [make_email("Asunto más corto", words=100)]
+    events = await _send(client, a, conv, "hazlo más corto")
+    assert next(d for n, d in events if n == "email_draft")["subject"] == "Asunto más corto"
+
+
+async def test_extraction_without_company_and_position_does_not_open_an_empty_card(
+    client, fake_google, new_client, fake_llm
+):
+    a, _ = await _two_users(fake_google, new_client)
+    fake_llm.routes = [route("save_job")]
+    fake_llm.jobs = [extracted_job(company="", position="")]
+    conv = await _new_conversation(client, a)
+
+    events = await _send(client, a, conv, "guarda esto: nada útil")
+
+    assert "interrupt" not in kinds(events)
+    assert "ninguna job description" in (await _history(client, a, conv))["messages"][-1]["content"]
+
+
 async def test_run_is_tagged_with_intent_for_langsmith(
     client, fake_google, new_client, fake_llm, monkeypatch
 ):

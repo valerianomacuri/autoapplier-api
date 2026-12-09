@@ -67,8 +67,16 @@ curl -s -X POST $API/email/send -H "Authorization: Bearer $TOKEN" -H "Idempotenc
 
 Con una conversación que tenga una tarjeta de email, enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` en ese mensaje, y el `pendingInterrupt` (si lo había) **conserva el mismo `id`** que antes de enviar y sigue resoluble: enviar el correo y guardar la posición son independientes y funcionan en cualquier orden.
 
+### 7. Guardar una job description enviada antes
+
+1. En una conversación nueva, pegar una job description: aparece el borrador y la tarjeta «¿Guardar esta posición?».
+2. **No** responder la tarjeta: escribir otro mensaje (p. ej. «hazlo más corto»). La tarjeta anterior queda como «No guardada».
+3. Escribir «guárdala» (o «guarda la job position»). **Esperado:** vuelve a abrirse la tarjeta con empresa, posición y demás campos **rellenos** de esa job description (no vacíos). Guardar → aparece en `/jobs`.
+4. Pegar una segunda job description y escribir «guárdala». **Esperado:** la tarjeta lleva los datos de la **segunda**.
+5. En una conversación nueva, sin pegar nada, escribir «guárdala». **Esperado:** «No encuentro ninguna job description en esta conversación. Pégala y la guardo.», sin tarjeta.
+
 ### Registro
 
-| Fecha | Cuenta de pruebas | Pasos 1–6 | Notas |
+| Fecha | Cuenta de pruebas | Pasos 1–7 | Notas |
 |---|---|---|---|
 | _pendiente_ | | | Aún no ejecutada con Gmail real |

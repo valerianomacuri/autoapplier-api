@@ -18,3 +18,6 @@
 {"id": "r-18", "message": "Escríbeme un poema sobre el otoño.", "intent": "out_of_scope"}
 {"id": "r-19", "message": "¿Cómo se implementa un árbol binario de búsqueda en Python?", "intent": "out_of_scope"}
 {"id": "r-20", "message": "Gracias, eso es todo por hoy.", "intent": "out_of_scope"}
+{"id": "r-21", "message": "guárdala", "intent": "save_job", "setup": "job"}
+{"id": "r-22", "message": "guarda la job position", "intent": "save_job", "setup": "job"}
+{"id": "r-23", "message": "Ok, save it please", "intent": "save_job", "setup": "job"}

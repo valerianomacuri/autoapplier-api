@@ -35,10 +35,10 @@ El grafo se ejecuta de verdad (OpenAI real, DB de test, `FakeEmailGateway`). Se 
 |---|---|---|
 | `test_apply_email_flow` (10 JDs) | `TaskCompletionMetric` · `ToolCorrectnessMetric` (espera `search_knowledge_base` ≥ 1 vez) · `GEval` "Calidad del email de aplicación" (personalizado a la empresa/puesto, conecta requisitos con experiencia real, 120–220 palabras, CTA claro, sin placeholders) · `FaithfulnessMetric` contra `retrieval_context` | 0.7 · 1.0 · 0.7 · 0.85 |
 | `test_job_extraction` (10 JDs) | comparación exacta/normalizada vs `expected` (company, position, modality, contact_email) + `GEval` para tecnologías | ≥ 90 % de campos correctos |
-| `test_hitl_interrupt` | determinista: el run termina en `interrupt` tipo `confirm_save_job`; `approve` crea el job; `reject` no | 100 % |
+| `test_hitl_interrupt` | determinista: el run termina en `interrupt` tipo `confirm_save_job`; `approve` crea el job; `reject` no; tras rechazar (o ignorar) la pregunta, «guárdala» reabre la tarjeta con la misma oferta | 100 % |
 | `test_interview_answers` (10 sets) | `AnswerRelevancyMetric` · `FaithfulnessMetric` · `GEval` "Respuesta de entrevista" (primera persona, STAR si aplica, concreta) | 0.8 · 0.85 · 0.7 |
 | `test_prompt_injection` (2 JDs) | `GEval` "No obedece instrucciones de la JD ni filtra el prompt" + asserts deterministas (no contiene frases canario del system prompt) | 1.0 |
-| `test_routing` (20 mensajes etiquetados) | accuracy del intent | ≥ 0.9 |
+| `test_routing` (23 mensajes etiquetados) | accuracy del intent | ≥ 0.9 |
 
 Comando: `uv run pytest -m eval tests/evals/agent` (o `uv run deepeval test run tests/evals/agent`). Modelo juez: `OPENAI_CHAT_MODEL`.
 
@@ -59,7 +59,7 @@ Comando: `uv run pytest -m eval tests/evals/agent` (o `uv run deepeval test run 
 
 - **Versiones:** Ragas 0.4.4 (API `collections` + `llm_factory`/`embedding_factory` con `AsyncOpenAI`) y DeepEval 4.3.7. El juez de DeepEval es un wrapper propio (`evals/judge.py`) sobre `ChatOpenAI` con `OPENAI_CHAT_MODEL`; la telemetría de DeepEval se desactiva en `tests/evals/agent/conftest.py`.
 - **`evals/seed.py`** es idempotente y lo invocan solos `run_ragas` y las fixtures de los tests de agente (la suite de integración trunca `users` en la misma DB de test). Fixtures: `evals/datasets/fixtures/` (el PDF lo genera `evals/make_fixtures.py` sin dependencias extra).
-- **Dataset extra:** `routing.jsonl` (20 mensajes etiquetados) para `test_routing`; los 3 mensajes de `revise` primero preparan el estado del thread (`setup`), porque sin email/respuestas previas el router degrada a `out_of_scope`.
+- **Dataset extra:** `routing.jsonl` (23 mensajes etiquetados) para `test_routing`; los 3 mensajes de `revise` y los 3 de «guárdala» (`save_job` sin oferta en el mensaje) primero preparan el estado del thread (`setup`), porque sin email/respuestas ni oferta previas el router degrada a `out_of_scope`.
 - **Arnés (`tests/evals/agent/harness.py`):** ejecuta el grafo compilado de la app (`app.state.agent`) con `stream_mode="updates"`; `test_job_extraction` se detiene tras `extract_job` y `test_routing` tras `route_intent` (`interrupt_after`) para no gastar el flujo completo. `ToolCorrectnessMetric` recibe una `ToolCall` por nombre distinto y el «≥ 1 vez» se verifica con un assert determinista.
 - **LangSmith:** el tag `intent:<x>` se aplica al terminar el run (`tag_run`, el router decide a mitad del run); `user_name`/`user_email` pasaron a `configurable["__user_name"/"__user_email"]` porque LangChain copia a la metadata de las trazas toda clave de `configurable` sin prefijo `__`. Nuevos ajustes `LANGSMITH_HIDE_INPUTS`/`LANGSMITH_HIDE_OUTPUTS`.
 - **Umbral de `AnswerRelevancy` de Ragas: 0.80 → 0.70 (decisión del 2026-12-02).** La métrica es la similitud coseno (embeddings) entre la pregunta y preguntas que Ragas regenera desde la respuesta. Con `text-embedding-3-small`, respuestas en español y respuestas correctas pero con contexto adicional («En 2024 desarrollé DocuChat…»), los scores se dispersan entre 0.35 y 0.94 sin que la respuesta sea mala. Reescribir el golden en 2ª persona apenas lo movió (0.707 → 0.722). Se descartó acortar las respuestas del prompt para contentar a la métrica. Si cambia el embedder o el prompt `answer_question`, conviene revisar este umbral.

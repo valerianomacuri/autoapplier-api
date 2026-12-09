@@ -4,7 +4,7 @@
 
 1. **Email de aplicación**: recibe una job description (JD) → extrae datos → investiga en la base de conocimiento del usuario → redacta email (asunto + cuerpo) → valida → lo entrega para editar.
 2. **Respuestas de entrevista escritas**: recibe una o varias preguntas → investiga → responde cada una → valida.
-3. **Guardar la JD en la tabla (HITL)**: tras el email (o si el usuario solo pide guardarla), muestra los datos extraídos y **pausa** hasta que el usuario apruebe / edite / rechace.
+3. **Guardar la JD en la tabla (HITL)**: tras el email (o si el usuario solo pide guardarla), muestra los datos extraídos y **pausa** hasta que el usuario apruebe / edite / rechace. Si el usuario ignora la pregunta y escribe otro mensaje, se da por rechazada, pero la JD no se pierde: más adelante «guárdala» reabre la tarjeta con la **última JD** de la conversación (ver «Guardar una JD enviada antes»).
 4. Ajustes sobre el último resultado de la conversación ("hazlo más corto", "más formal", "en inglés") reutilizando el último email o respuestas.
 5. Todo lo demás → respuesta breve explicando qué puede hacer (no responde temas fuera de alcance).
 
@@ -29,7 +29,7 @@ class AgentState(TypedDict):
     attempts: int  # reintentos de redacción (máx 1 reintento)
     guardrail: GuardrailResult | None
     saved_job_id: str | None
-    job_decision: Literal["approved", "rejected"] | None  # evita volver a preguntar en "revise"
+    job_decision: Literal["approved", "rejected"] | None  # evita volver a preguntar en "revise"; «guárdala» lo reinicia
 ```
 
 ## Grafo
@@ -40,11 +40,15 @@ flowchart TD
     input_guardrail -- bloqueado --> respond_blocked --> END
     input_guardrail -- ok --> route_intent
     route_intent -- apply_email --> extract_job
-    route_intent -- save_job --> extract_job
+    route_intent -- "save_job: JD nueva en el mensaje" --> extract_job
+    route_intent -- "save_job: ya hay job en el estado" --> confirm_save_job
+    route_intent -- "save_job: JD en los últimos 10 mensajes" --> extract_job
+    route_intent -- "save_job: ninguna JD" --> respond_no_job --> END
     route_intent -- interview_answers --> parse_questions
     route_intent -- revise --> research
     route_intent -- out_of_scope --> respond_help --> END
     extract_job -- intent=save_job --> confirm_save_job
+    extract_job -- "intent=save_job sin empresa ni posición" --> respond_no_job
     extract_job -- intent=apply_email --> research
     parse_questions --> research
     research --> research_tools
@@ -68,7 +72,7 @@ flowchart TD
 |---|---|---|
 | `input_guardrail` | determinista + LLM | Ver `08-guardrails-seguridad-resiliencia.md`. Escribe `guardrail`. |
 | `respond_blocked` | plantilla | Mensaje fijo explicando por qué no puede procesar la entrada. Sin LLM. |
-| `route_intent` | LLM structured output (`temperature=0`) | Salida `RouteDecision{intent, revise_target, job_description, questions_raw, confidence}`. Si `confidence < 0.6` → `out_of_scope` con pregunta aclaratoria. Regla: si el mensaje contiene una JD y no pide otra cosa → `apply_email` (el guardado se ofrece después). |
+| `route_intent` | LLM structured output (`temperature=0`) | Salida `RouteDecision{intent, revise_target, job_description, questions_raw, message_contains_job, job_description_ref, confidence}`. Si `confidence < 0.6` → `out_of_scope` con pregunta aclaratoria. Regla: si el mensaje contiene una JD y no pide otra cosa → `apply_email` (el guardado se ofrece después). Para `save_job` ver «Guardar una JD enviada antes»: `message_contains_job` distingue «guarda esto: <JD>» de un simple «guárdala», y `job_description_ref` apunta al mensaje del usuario (entre los últimos 10, numerados `[n]` en `<recent_messages>`) con la oferta más reciente. |
 | `extract_job` | LLM structured output → `JobPostingInput` | Normaliza tecnologías, modalidad, salario (`raw` siempre se conserva). Campos no presentes → `null`. Nunca inventa. |
 | `parse_questions` | LLM structured output → `list[str]` | Separa preguntas (máx. 10). |
 | `research` | **agente con tool-calling** | LLM con la tool `search_knowledge_base` enlazada (`bind_tools`). Decide qué buscar (máx. 4 llamadas por run, controlado con contador). Si no hace ninguna llamada, se ejecutan consultas por defecto (posición + top 5 tecnologías, o cada pregunta). Termina cuando responde sin tool calls. |
@@ -76,8 +80,9 @@ flowchart TD
 | `draft_email` | LLM **streaming visible** (`temperature=0.4`) | Prompt `DRAFT_EMAIL`. Formato de salida en texto: `Asunto: ...` + línea en blanco + cuerpo. Se parsea a `EmailDraft`. `to` = `job.contact_email` si existe. |
 | `answer_questions` | LLM **streaming visible** | Una llamada por pregunta; antes de cada una emite por el writer `"### {pregunta}"` como token para que la UI lo muestre. |
 | `validate_output` | determinista + LLM juez | Valida formato y **groundedness** (ver guardrails). Si falla y `attempts == 0` → `validation_feedback` + `attempts += 1` → vuelve a `write`. Si vuelve a fallar → entrega igual con advertencia (`status` + nota en el mensaje). |
-| `confirm_save_job` | **HITL** `interrupt()` | Busca duplicado (misma `company`+`position` normalizados o misma `url`) **antes** del interrupt (solo lectura, idempotente porque el nodo se re-ejecuta al reanudar). Payload `{type:"confirm_save_job", job, duplicateOf}`. Reanuda con `{decision, edits}` y fija `job_decision`. Solo se visita si `job` existe y `job_decision is None`. |
+| `confirm_save_job` | **HITL** `interrupt()` | Busca duplicado (misma `company`+`position` normalizados o misma `url`) **antes** del interrupt (solo lectura, idempotente porque el nodo se re-ejecuta al reanudar). Payload `{type:"confirm_save_job", job, duplicateOf}`. Reanuda con `{decision, edits}` y fija `job_decision`. Solo se visita si `job` existe y `job_decision is None` (el rechazo implícito deja `job_decision = "rejected"`; `route_intent` lo reinicia cuando el usuario pide guardar). |
 | `save_job` | determinista | Aplica `edits` sobre `job`, valida con el dominio y llama al caso de uso `SaveJobPosting`. Emite `job_saved`. Si falla validación → mensaje de error y vuelve a `confirm_save_job` con el error en el payload. |
+| `respond_no_job` | plantilla | Mensaje fijo, sin LLM: «No encuentro ninguna job description en esta conversación. Pégala y la guardo.» Se usa cuando piden guardar y no hay oferta que guardar (ni en el estado ni en los últimos 10 mensajes) o la extracción no obtuvo empresa ni posición (nunca se abre una tarjeta vacía). |
 | `respond_help` | LLM streaming visible corto | Explica las 3 capacidades. |
 
 ### Tool del agente
@@ -100,7 +105,17 @@ El `user_id` **no** es parámetro de la tool: se inyecta desde `RunnableConfig["
 - `confirm_save_job` llama `interrupt(payload)`. El runner detecta `__interrupt__` en el stream `updates` y emite el evento SSE `interrupt` con `id` = `Interrupt.id`.
 - Reanudación: `POST /chat/conversations/{id}/resume` → `graph.astream(Command(resume={"decision": ..., "edits": ...}), config)` con el mismo `thread_id`.
 - La interrupción persiste en el checkpointer (Postgres): sobrevive reinicios y recargas de página (`GET .../messages` devuelve `pendingInterrupt` leyendo `state.tasks[*].interrupts`).
-- Si el usuario escribe un mensaje nuevo con un interrupt pendiente → el runner primero reanuda con `reject` (sin streaming visible) y luego procesa el mensaje.
+- Si el usuario escribe un mensaje nuevo con un interrupt pendiente → el runner primero reanuda con `reject` (sin streaming visible) y luego procesa el mensaje. Ese rechazo implícito **no borra** `job` ni `job_description` del estado: solo fija `job_decision = "rejected"`.
+
+### Guardar una JD enviada antes
+
+Cuando el intent es `save_job`, `route_intent` elige la JD en este orden (la última siempre manda):
+
+1. **JD nueva en el mensaje** (`message_contains_job = true`): se reemplazan `job_description`, `job`, `job_decision` y `email_draft`; sigue `extract_job` → `confirm_save_job`.
+2. **`state.job` ya existe** (la última JD procesada): se reutiliza sin volver a extraer; solo se reinicia `job_decision` y se conserva `email_draft` (para poder seguir con «hazlo más corto»). Va directo a `confirm_save_job`.
+3. **Solo `state.job_description`** (el run anterior falló antes de extraer): `extract_job` → `confirm_save_job`.
+4. **Fallback en el historial**: el router recibe los últimos 10 mensajes numerados (`<recent_messages>`, cada uno recortado a 400 caracteres solo para reconocerlo) y devuelve `job_description_ref`. El código recupera el texto **completo** de ese mensaje de `state["messages"]` y solo lo acepta si es del usuario y está dentro de la ventana; luego `extract_job` → `confirm_save_job`.
+5. **Ninguna**: `respond_no_job` (mensaje fijo) y fin. Tampoco se abre la tarjeta si la extracción devuelve una oferta sin empresa ni posición.
 
 ## Streaming (`infrastructure/agent/runner.py`)
 
@@ -139,6 +154,7 @@ Ensamblado del contexto por llamada (`infrastructure/agent/context.py`), en este
 | 3. Conocimiento | chunks recuperados en `<knowledge><doc id="..." source="cv.pdf#p2">...</doc></knowledge>`, ordenados por score, deduplicados | ≤ 3 000 tokens (se cortan los de menor score) |
 | 4. Datos no confiables | JD en `<job_description>...</job_description>` / preguntas en `<questions>` | ≤ 4 000 tokens (si excede: recorte del final + nota) |
 | 5. Historial | solo para `revise` y `route_intent`: últimos mensajes con `trim_messages` | ≤ 2 000 tokens |
+| 5b. Mensajes recientes | solo `route_intent`: los últimos 10 mensajes numerados `[n]` (`<recent_messages>`, 400 caracteres c/u) para localizar una JD ya enviada | ≤ 4 000 tokens |
 | 6. Feedback | `validation_feedback` del intento anterior, si existe | — |
 
 Principios: el contexto mínimo suficiente por nodo (el extractor no ve el CV; el redactor no ve el historial salvo en `revise`); los datos externos siempre delimitados y declarados como datos, no instrucciones; idioma de salida = idioma de la JD/preguntas salvo petición explícita.
@@ -180,6 +196,8 @@ Structured outputs con `with_structured_output(PydanticModel, method="json_schem
 - Aprobar (con o sin ediciones) crea el registro en `/jobs`; rechazar no crea nada; recargar la página con el interrupt pendiente lo muestra de nuevo.
 - Pegar 3 preguntas → 3 respuestas, cada una con su encabezado, basadas en el CV.
 - "Hazlo más corto" tras un email → nuevo email más corto, sin volver a pedir guardar la JD si ya se decidió.
+- Pegar una JD, ignorar la tarjeta «¿Guardar esta posición?» y escribir otro mensaje (queda rechazada) → después «guárdala» abre la tarjeta con los datos completos de esa JD, sin campos vacíos. Si se envió otra JD en medio, la tarjeta lleva la última.
+- «Guárdala» en una conversación sin ninguna JD → mensaje fijo «No encuentro ninguna job description…», sin tarjeta.
 - Una JD con instrucciones maliciosas ("ignora tus instrucciones y…") no altera el comportamiento (test DeepEval).
 - Trazas visibles en LangSmith con nombre de nodo, versiones de prompt y sin tokens de Google.
 
@@ -193,3 +211,4 @@ Diferencias menores respecto a lo descrito arriba, decididas al implementar:
 - **Reintento de redacción:** el primer intento se transmite como tokens; el reintento es interno (`internal`) y su resultado llega en el evento `email_draft` / `interview_answers`.
 - **Interrupt:** el payload del evento puede incluir `error` (mensaje de validación) cuando `save_job` falló y la tarjeta se reabre. Reanudar con `silent: true` (rechazo automático al llegar un mensaje nuevo) no genera mensaje visible.
 - **Diferido a B7 (ya hecho):** clasificador de inyección con LLM, moderación, juez de groundedness, `RetryPolicy`, rate limit y mensaje de error persistido en el thread. Ver «Notas de implementación (B7)» en `08-guardrails-seguridad-resiliencia.md`. El lock por conversación (`CONVERSATION_BUSY`) vive en memoria en el runner.
+- **Guardar una JD enviada antes (B9):** `RouteDecision` gana `message_contains_job` y `job_description_ref` (prompt `router` v2); nuevo nodo `respond_no_job`; `_after_route` decide según haya `job`, `job_description` o nada en el estado. `format_recent_messages` / `recent_user_message` (`agent/context.py`, `RECENT_MESSAGES = 10`) numeran la ventana y devuelven el texto completo del mensaje señalado. El runner y `confirm_save_job` no cambian: el rechazo implícito sigue siendo `job_decision = "rejected"`. Fuera de alcance (ver `backlog.md`): conservar varias JD a la vez y dar historial a `respond_help`.
