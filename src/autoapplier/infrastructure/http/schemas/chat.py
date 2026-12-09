@@ -40,6 +40,14 @@ class JobEdits(JobPatch):
         return {k: v for k, v in dumped.items() if not (v is None and k in self._NOT_NULLABLE)}
 
 
+class UpdateEmailDraftBody(CamelModel):
+    """Autoguardado del borrador: sin validación estricta de emails (el usuario aún escribe)."""
+
+    to: list[str] = Field(default_factory=list, max_length=5)
+    subject: str = Field(default="", max_length=200)
+    body: str = Field(default="", max_length=20_000)
+
+
 class ResumeBody(CamelModel):
     interrupt_id: str = Field(min_length=1, max_length=200)
     decision: Literal["approve", "reject"]

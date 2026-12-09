@@ -47,3 +47,16 @@ class AgentRunner(Protocol):
     async def get_history(self, conversation_id: UUID) -> ChatHistory: ...
 
     async def delete_thread(self, conversation_id: UUID) -> None: ...
+
+    async def update_message_artifacts(
+        self,
+        *,
+        user: AgentUser,
+        conversation_id: UUID,
+        message_id: str,
+        patch: dict[str, Any],
+    ) -> None:
+        """Fusiona `patch` en los artifacts de un mensaje del asistente (persistente en el thread).
+        Conserva el interrupt pendiente (su `id` cambia). `NotFound` si el mensaje no existe,
+        `ConversationBusy` si hay un run activo."""
+        ...

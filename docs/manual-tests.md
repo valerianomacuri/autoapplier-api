@@ -63,9 +63,9 @@ curl -s -X POST $API/email/send -H "Authorization: Bearer $TOKEN" -H "Idempotenc
 | Cortar la red del servidor (o bloquear `gmail.googleapis.com`) y repetir el paso 2 | `502 UPSTREAM_ERROR` con `details.retryable: true` tras 2 reintentos |
 | Adjuntar un documento de **otro** usuario / un `.docx` / >25 MB | `404` / `415` / `413` |
 
-### 6. Marca de enviado en el chat (opcional)
+### 6. Envío y ediciones persistentes en el chat (opcional)
 
-Con una conversación que tenga una tarjeta de email, enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` en ese mensaje, y el `pendingInterrupt` (si lo había) **conserva el mismo `id`** que antes de enviar y sigue resoluble: enviar el correo y guardar la posición son independientes y funcionan en cualquier orden.
+Con una conversación que tenga una tarjeta de email: (a) editar asunto/destinatarios/cuerpo en la tarjeta, esperar ~1 s y recargar: debe mostrar lo editado (`PATCH …/artifacts/email-draft`). (b) Enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` y el `emailDraft` con el texto enviado. El `pendingInterrupt` (si lo había) sigue presente con el mismo `payload` pero **`id` nuevo** y es resoluble con ese id: enviar/editar y guardar la posición funcionan en cualquier orden. (c) Un `PATCH` tras enviar responde `409 EMAIL_ALREADY_SENT`.
 
 ### 7. Guardar una job description enviada antes
 

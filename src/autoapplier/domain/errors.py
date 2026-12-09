@@ -63,6 +63,11 @@ class GmailNotConnected(Conflict):
     default_message = "Gmail no está conectado: vuelve a conectar tu cuenta de Google"
 
 
+class EmailAlreadySent(Conflict):
+    code = "EMAIL_ALREADY_SENT"
+    default_message = "El correo ya se envió: no se puede editar"
+
+
 class NoPendingInterrupt(Conflict):
     code = "NO_PENDING_INTERRUPT"
     default_message = "No hay ninguna confirmación pendiente con ese id"

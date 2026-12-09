@@ -1,12 +1,10 @@
-from typing import Any
 from uuid import UUID, uuid4
 
-from autoapplier.application.ports.agent import AgentRunner, ChatHistory
+from autoapplier.application.ports.agent import AgentRunner, AgentUser, ChatHistory
 from autoapplier.application.ports.auth import Clock, UnitOfWork
 from autoapplier.domain.entities.conversation import DEFAULT_CONVERSATION_TITLE, Conversation
-from autoapplier.domain.errors import NotFound, ValidationError
+from autoapplier.domain.errors import EmailAlreadySent, NotFound, ValidationError
 from autoapplier.domain.repositories.conversation_repository import ConversationRepository
-from autoapplier.domain.repositories.sent_email_repository import SentEmail, SentEmailRepository
 
 MAX_TITLE_LENGTH = 200
 
@@ -83,33 +81,43 @@ class DeleteConversation:
 
 
 class GetHistory:
-    def __init__(
-        self,
-        *,
-        conversations: ConversationRepository,
-        agent: AgentRunner,
-        sent_emails: SentEmailRepository,
-    ):
+    def __init__(self, *, conversations: ConversationRepository, agent: AgentRunner):
         self._conversations = conversations
         self._agent = agent
-        self._sent_emails = sent_emails
 
     async def execute(self, user_id: UUID, conversation_id: UUID) -> ChatHistory:
         await require_conversation(self._conversations, user_id, conversation_id)
+        return await self._agent.get_history(conversation_id)
+
+
+class UpdateEmailDraft:
+    """Persiste en el artifact `emailDraft` las ediciones del usuario (to, subject, body)."""
+
+    def __init__(self, *, conversations: ConversationRepository, agent: AgentRunner):
+        self._conversations = conversations
+        self._agent = agent
+
+    async def execute(
+        self,
+        user_id: UUID,
+        conversation_id: UUID,
+        message_id: str,
+        *,
+        to: list[str],
+        subject: str,
+        body: str,
+    ) -> None:
+        await require_conversation(self._conversations, user_id, conversation_id)
         history = await self._agent.get_history(conversation_id)
-        sent = await self._sent_emails.list_for_conversation(conversation_id)
-        if not sent:
-            return history
-        messages = [_with_email_sent(m, sent.get(m.get("id"))) for m in history.messages]
-        return ChatHistory(messages=messages, pending_interrupt=history.pending_interrupt)
-
-
-def _with_email_sent(message: dict[str, Any], sent: SentEmail | None) -> dict[str, Any]:
-    """Añade `artifacts.emailSent` (guardado fuera del grafo) conservando el resto de artefactos."""
-    if sent is None:
-        return message
-    artifacts = {
-        **message.get("artifacts", {}),
-        "emailSent": {"at": sent.sent_at.isoformat(), "gmailMessageId": sent.gmail_message_id},
-    }
-    return {**message, "artifacts": artifacts}
+        message = next((m for m in history.messages if m.get("id") == message_id), None)
+        artifacts = (message or {}).get("artifacts") or {}
+        if message is None or "emailDraft" not in artifacts:
+            raise NotFound("Borrador no encontrado", code="MESSAGE_NOT_FOUND")
+        if "emailSent" in artifacts:
+            raise EmailAlreadySent()
+        await self._agent.update_message_artifacts(
+            user=AgentUser(id=user_id, name=""),
+            conversation_id=conversation_id,
+            message_id=message_id,
+            patch={"emailDraft": {"to": to, "subject": subject, "body": body}},
+        )

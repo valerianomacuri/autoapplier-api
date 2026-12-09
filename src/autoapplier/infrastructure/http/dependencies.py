@@ -21,6 +21,7 @@ from autoapplier.application.use_cases.chat.conversations import (
     GetHistory,
     ListConversations,
     RenameConversation,
+    UpdateEmailDraft,
 )
 from autoapplier.application.use_cases.chat.run_agent import ResumeConversation, SendMessage
 from autoapplier.application.use_cases.dashboard.get_series import GetDashboardSeries
@@ -70,9 +71,6 @@ from autoapplier.infrastructure.db.repositories.interview_repository import (
 from autoapplier.infrastructure.db.repositories.job_repository import SqlJobPostingRepository
 from autoapplier.infrastructure.db.repositories.knowledge_repository import (
     SqlKnowledgeDocumentRepository,
-)
-from autoapplier.infrastructure.db.repositories.sent_email_repository import (
-    SqlSentEmailRepository,
 )
 from autoapplier.infrastructure.db.session import get_session
 from autoapplier.infrastructure.rag.pgvector_store import PgVectorStore
@@ -394,7 +392,16 @@ def get_get_history(
     return GetHistory(
         conversations=SqlConversationRepository(session),
         agent=request.app.state.agent,
-        sent_emails=SqlSentEmailRepository(session),
+    )
+
+
+def get_update_email_draft(
+    request: Request,
+    session: AsyncSession = Depends(get_session),  # noqa: B008
+) -> UpdateEmailDraft:
+    return UpdateEmailDraft(
+        conversations=SqlConversationRepository(session),
+        agent=request.app.state.agent,
     )
 
 
@@ -462,7 +469,7 @@ def get_send_gmail_email(
         credentials=s.google_credentials,
         idempotency=SqlIdempotencyRepository(session),
         conversations=SqlConversationRepository(session),
-        sent_emails=SqlSentEmailRepository(session),
+        agent=s.agent,
         clock=s.clock,
         uow=SqlUnitOfWork(session),
     )

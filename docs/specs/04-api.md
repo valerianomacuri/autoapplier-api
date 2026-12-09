@@ -158,9 +158,11 @@ Límite de uso: `POST .../messages` y `POST .../resume` comparten un límite de 
 
 `EmailRequest`: `{ to: string[] (1..5, emails válidos), cc?: string[], subject: string (1..200), body: string (1..20000), attachmentDocumentIds?: string[] (solo KnowledgeDocument propios con mimeType PDF), conversationId?: string, messageId?: string }`
 
-Si `/email/send` recibe `conversationId` + `messageId`, tras enviar guarda la marca en la tabla `sent_emails` (no modifica el estado del thread de LangGraph). `GET /chat/conversations/{id}/messages` la mezcla en el historial como `artifacts.emailSent` del mensaje, para que al recargar la tarjeta aparezca como enviada.
+Si `/email/send` recibe `conversationId` + `messageId`, tras enviar guarda en los `artifacts` de ese mensaje (checkpoint de LangGraph, no hay tabla aparte) el contenido final enviado (`emailDraft`: `to`, `subject`, `body`) y la marca `emailSent: { at, gmailMessageId }`. `GET /chat/conversations/{id}/messages` los devuelve tal cual, así que al recargar la tarjeta aparece enviada y con el texto enviado. Reenviar el mismo mensaje sobrescribe la marca. Si el guardado falla, el envío sigue siendo válido (solo se registra un warning).
 
-**Enviar el email y guardar la posición son acciones independientes:** enviar no toca el `pendingInterrupt` (conserva su `id`), así que se pueden hacer en cualquier orden.
+`PATCH /chat/conversations/{id}/messages/{messageId}/artifacts/email-draft` — body `{ to: string[] (≤5), subject: string (≤200), body: string (≤20000) }` (sin validación estricta de emails: es autoguardado mientras el usuario escribe) → `204`. Fusiona las ediciones en `artifacts.emailDraft` del mensaje (conserva `jobPreview`) y persisten al recargar. Errores: `404 MESSAGE_NOT_FOUND` (mensaje sin borrador) / `404 CONVERSATION_NOT_FOUND`, `409 EMAIL_ALREADY_SENT` (ya enviado: solo lectura), `409 CONVERSATION_BUSY` (run activo).
+
+**Enviar el email, editar el borrador y guardar la posición son acciones independientes** y funcionan en cualquier orden. Escribir en los artifacts (`aupdate_state`) descarta el interrupt pendiente del thread, así que el runner lo **rearma**: re-ejecuta el nodo interrumpido y el `pendingInterrupt` vuelve con el mismo `payload` pero **un `id` nuevo**. El cliente debe volver a pedir `GET /messages` tras editar/enviar para obtener el id vigente (si usa uno viejo, `/resume` responde `409 NO_PENDING_INTERRUPT`).
 
 ## Health
 

@@ -51,6 +51,7 @@ class EmailGateway(Protocol):
 4. `SendGmailEmail` exige header `Idempotency-Key`. Se guarda `(user_id, key) → resultado` en DB 24 h (tabla `idempotency_keys`: `user_id`, `key`, `response_json`, `created_at`); una repetición devuelve la respuesta guardada sin reenviar.
 5. Errores: sin credencial → `409 GMAIL_NOT_CONNECTED`; 401 de Google → reintentar una vez con token renovado, luego `409 GMAIL_NOT_CONNECTED`; otros → `502 UPSTREAM_ERROR {retryable}`.
 6. Log de auditoría (sin cuerpo): `user_id`, acción, nº destinatarios, nº adjuntos, resultado.
+7. Solo `SendGmailEmail`, con `conversationId` + `messageId`: persiste en los artifacts del mensaje el contenido enviado (`emailDraft`) y `emailSent` (ver `04-api.md`). Un fallo aquí no revierte el envío. Las ediciones previas al envío se guardan con `PATCH /chat/conversations/{id}/messages/{messageId}/artifacts/email-draft`.
 
 > **Tamaño:** el límite de 25 MB se aplica a los PDF; base64 + MIME añade ~33 %, y Gmail limita el mensaje completo a 25 MB. Un adjunto cercano al límite puede ser rechazado por Gmail (400/413). Verificar en la prueba manual.
 

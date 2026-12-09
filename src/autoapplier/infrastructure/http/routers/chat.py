@@ -11,6 +11,7 @@ from autoapplier.application.use_cases.chat.conversations import (
     GetHistory,
     ListConversations,
     RenameConversation,
+    UpdateEmailDraft,
 )
 from autoapplier.application.use_cases.chat.run_agent import ResumeConversation, SendMessage
 from autoapplier.infrastructure.http.dependencies import (
@@ -22,6 +23,7 @@ from autoapplier.infrastructure.http.dependencies import (
     get_rename_conversation,
     get_resume_conversation,
     get_send_message,
+    get_update_email_draft,
 )
 from autoapplier.infrastructure.http.rate_limit import rate_limited
 from autoapplier.infrastructure.http.schemas.chat import (
@@ -32,6 +34,7 @@ from autoapplier.infrastructure.http.schemas.chat import (
     RenameConversationBody,
     ResumeBody,
     SendMessageBody,
+    UpdateEmailDraftBody,
 )
 from autoapplier.infrastructure.http.sse import sse_response
 
@@ -94,6 +97,28 @@ async def get_messages(
             InterruptOut(**history.pending_interrupt) if history.pending_interrupt else None
         ),
     )
+
+
+@router.patch(
+    "/conversations/{conversation_id}/messages/{message_id}/artifacts/email-draft",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def update_email_draft(
+    conversation_id: UUID,
+    message_id: str,
+    body: UpdateEmailDraftBody,
+    current: CurrentUser,
+    use_case: Annotated[UpdateEmailDraft, Depends(get_update_email_draft)],
+) -> Response:
+    await use_case.execute(
+        current.user.id,
+        conversation_id,
+        message_id,
+        to=body.to,
+        subject=body.subject,
+        body=body.body,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
