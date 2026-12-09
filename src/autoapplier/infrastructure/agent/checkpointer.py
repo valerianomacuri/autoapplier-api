@@ -1,4 +1,5 @@
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from langgraph.store.postgres.aio import AsyncPostgresStore
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
@@ -25,3 +26,10 @@ async def create_checkpointer(
         await pool.close()
         raise
     return saver, pool
+
+
+async def create_store(pool: AsyncConnectionPool) -> AsyncPostgresStore:
+    """LangGraph Store sobre el mismo pool: `setup()` idempotente (tablas `store*`)."""
+    store = AsyncPostgresStore(pool)  # type: ignore[arg-type]
+    await store.setup()
+    return store

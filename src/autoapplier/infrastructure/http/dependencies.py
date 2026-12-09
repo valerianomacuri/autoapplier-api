@@ -381,6 +381,7 @@ def get_delete_conversation(
     return DeleteConversation(
         conversations=SqlConversationRepository(session),
         agent=request.app.state.agent,
+        artifacts=request.app.state.artifacts,
         uow=SqlUnitOfWork(session),
     )
 
@@ -392,6 +393,7 @@ def get_get_history(
     return GetHistory(
         conversations=SqlConversationRepository(session),
         agent=request.app.state.agent,
+        artifacts=request.app.state.artifacts,
     )
 
 
@@ -402,6 +404,7 @@ def get_update_email_draft(
     return UpdateEmailDraft(
         conversations=SqlConversationRepository(session),
         agent=request.app.state.agent,
+        artifacts=request.app.state.artifacts,
     )
 
 
@@ -470,6 +473,7 @@ def get_send_gmail_email(
         idempotency=SqlIdempotencyRepository(session),
         conversations=SqlConversationRepository(session),
         agent=s.agent,
+        artifacts=s.artifacts,
         clock=s.clock,
         uow=SqlUnitOfWork(session),
     )

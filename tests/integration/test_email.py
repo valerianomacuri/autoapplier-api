@@ -350,7 +350,7 @@ async def _send_email(client, session, conv, message_id, body=BODY):
     )
 
 
-async def test_send_marks_email_sent_and_keeps_the_pending_interrupt_resolvable(
+async def test_send_marks_email_sent_without_touching_the_pending_interrupt(
     client, fake_google, new_client, fake_email
 ):
     a, _ = await _two_users(fake_google, new_client)
@@ -369,14 +369,12 @@ async def test_send_marks_email_sent_and_keeps_the_pending_interrupt_resolvable(
     assert assistant["artifacts"]["emailSent"]["gmailMessageId"] == "msg-1"
     assert assistant["artifacts"]["emailSent"]["at"]
     assert assistant["artifacts"]["emailDraft"]  # el resto de artefactos se conserva
-    # la confirmación pendiente se rearma (id nuevo) y sigue siendo resoluble
-    after = history["pendingInterrupt"]
-    assert after is not None
-    assert after["payload"] == before["payload"]
+    # enviar el correo NO toca el thread: la confirmación pendiente conserva su id
+    assert history["pendingInterrupt"]["id"] == before["id"]
     r = await client.post(
         f"{CHAT}/{conv}/resume",
         headers=bearer(a),
-        json={"interruptId": after["id"], "decision": "approve"},
+        json={"interruptId": before["id"], "decision": "approve"},
     )
     assert r.status_code == 200
     assert "job_saved" in r.text
@@ -458,8 +456,7 @@ async def test_patch_email_draft_persists_edits(client, fake_google, new_client,
     assert draft["body"] == "Nuevo cuerpo"
     assert draft["jobPreview"]
     assert "emailSent" not in history["messages"][-1]["artifacts"]
-    assert history["pendingInterrupt"] is not None  # sigue habiendo confirmación pendiente
-    assert history["pendingInterrupt"]["payload"] == before["payload"]
+    assert history["pendingInterrupt"] == before  # mismo id y payload
 
 
 async def test_repeated_edits_keep_the_pending_interrupt(
@@ -480,8 +477,7 @@ async def test_repeated_edits_keep_the_pending_interrupt(
         )
         assert r.status_code == 204, r.text
         pending = (await _history(client, a, conv))["pendingInterrupt"]
-        assert pending is not None, f"se perdió la confirmación en la edición {i + 1}"
-        assert pending["payload"] == original["payload"]
+        assert pending == original, f"cambió la confirmación en la edición {i + 1}"
 
     assert (await _send_email(client, a, conv, message_id)).status_code == 200
     pending = (await _history(client, a, conv))["pendingInterrupt"]
@@ -512,20 +508,42 @@ async def test_many_edits_keep_the_pending_interrupt(client, fake_google, new_cl
         )
         assert r.status_code == 204, r.text
         history = await _history(client, a, conv)
-        assert history["pendingInterrupt"] is not None, f"se perdió en la edición {i + 1}"
-        assert history["pendingInterrupt"]["payload"] == original["payload"]
+        assert history["pendingInterrupt"] == original, f"cambió en la edición {i + 1}"
     assert history["messages"][-1]["artifacts"]["emailDraft"]["subject"] == f"Asunto {edits - 1}"
 
     assert (await _send_email(client, a, conv, message_id)).status_code == 200
-    pending = (await _history(client, a, conv))["pendingInterrupt"]
-    assert pending is not None
+    assert (await _history(client, a, conv))["pendingInterrupt"] == original
     r = await client.post(
         f"{CHAT}/{conv}/resume",
         headers=bearer(a),
-        json={"interruptId": pending["id"], "decision": "approve"},
+        json={"interruptId": original["id"], "decision": "approve"},
     )
     assert r.status_code == 200
     assert "job_saved" in r.text
+
+
+async def test_deleting_the_conversation_deletes_its_stored_artifacts(
+    client, app, fake_google, new_client, fake_email
+):
+    a, _ = await _two_users(fake_google, new_client)
+    conv = await _new_conversation(client, a)
+    events = await _send(client, a, conv, JD)
+    message_id = events[-1][1]["messageId"]
+    r = await client.patch(
+        _draft_url(conv, message_id),
+        headers=bearer(a),
+        json={"to": [], "subject": "x", "body": "y"},
+    )
+    assert r.status_code == 204
+    assert (await _send_email(client, a, conv, message_id)).status_code == 200
+    async with app.state.sessionmaker() as s:
+        count = text("SELECT count(*) FROM store WHERE prefix LIKE :p")
+        params = {"p": f"%{conv}%"}
+        assert (await s.execute(count, params)).scalar_one() == 2
+
+    assert (await client.delete(f"{CHAT}/{conv}", headers=bearer(a))).status_code == 204
+    async with app.state.sessionmaker() as s:
+        assert (await s.execute(count, params)).scalar_one() == 0
 
 
 async def test_patch_email_draft_rejected_after_sending(

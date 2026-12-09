@@ -65,7 +65,7 @@ curl -s -X POST $API/email/send -H "Authorization: Bearer $TOKEN" -H "Idempotenc
 
 ### 6. Envío y ediciones persistentes en el chat (opcional)
 
-Con una conversación que tenga una tarjeta de email: (a) editar asunto/destinatarios/cuerpo en la tarjeta, esperar ~1 s y recargar: debe mostrar lo editado (`PATCH …/artifacts/email-draft`). (b) Enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` y el `emailDraft` con el texto enviado. El `pendingInterrupt` (si lo había) sigue presente con el mismo `payload` pero **`id` nuevo** y es resoluble con ese id: enviar/editar y guardar la posición funcionan en cualquier orden. (c) Un `PATCH` tras enviar responde `409 EMAIL_ALREADY_SENT`.
+Con una conversación que tenga una tarjeta de email: (a) editar asunto/destinatarios/cuerpo en la tarjeta, esperar ~1 s y recargar: debe mostrar lo editado (`PATCH …/artifacts/email-draft`). (b) Enviar con `conversationId` y `messageId` (el `messageId` del evento `done`). `GET /chat/conversations/{id}/messages` debe traer `artifacts.emailSent` y el `emailDraft` con el texto enviado. El `pendingInterrupt` (si lo había) conserva el **mismo `id`** y sigue resoluble: enviar/editar y guardar la posición funcionan en cualquier orden. Al borrar la conversación, `SELECT count(*) FROM store` baja (se borran sus items). (c) Un `PATCH` tras enviar responde `409 EMAIL_ALREADY_SENT`.
 
 ### 7. Guardar una job description enviada antes
 

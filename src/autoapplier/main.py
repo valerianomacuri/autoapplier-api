@@ -8,7 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from autoapplier.application.ports.auth import Clock, GoogleIdentityProvider
 from autoapplier.application.ports.email_gateway import EmailGateway
 from autoapplier.application.ports.knowledge import Embedder
-from autoapplier.infrastructure.agent.checkpointer import create_checkpointer
+from autoapplier.infrastructure.agent.artifact_store import StoreMessageArtifacts
+from autoapplier.infrastructure.agent.checkpointer import create_checkpointer, create_store
 from autoapplier.infrastructure.agent.deps import AgentDeps
 from autoapplier.infrastructure.agent.graph import PROMPT_VERSIONS, build_graph
 from autoapplier.infrastructure.agent.guardrails.moderation import Moderator, OpenAiModerator
@@ -83,11 +84,16 @@ def create_app(
         )
         # checkpointer + grafo: se crean una sola vez. Si la DB no responde al arrancar, la app
         # sigue levantando (`/health/ready` responde 503) y el chat falla hasta reiniciar.
+        checkpointer = pool = store = None
         try:
             checkpointer, pool = await create_checkpointer(settings.database_url)
+            store = await create_store(pool)
         except Exception:
             logger.exception("checkpointer no disponible: el chat no funcionará")
-            checkpointer, pool = None, None
+            if pool is not None:
+                await pool.close()
+            checkpointer = pool = store = None
+        app.state.artifacts = StoreMessageArtifacts(store)
         graph = build_graph(
             AgentDeps(
                 llm=llm or OpenAiLlmProvider(settings),

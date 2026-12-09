@@ -1,7 +1,9 @@
+from typing import Any
 from uuid import UUID, uuid4
 
-from autoapplier.application.ports.agent import AgentRunner, AgentUser, ChatHistory
+from autoapplier.application.ports.agent import AgentRunner, ChatHistory
 from autoapplier.application.ports.auth import Clock, UnitOfWork
+from autoapplier.application.ports.message_artifacts import MessageArtifactStore, StoredArtifacts
 from autoapplier.domain.entities.conversation import DEFAULT_CONVERSATION_TITLE, Conversation
 from autoapplier.domain.errors import EmailAlreadySent, NotFound, ValidationError
 from autoapplier.domain.repositories.conversation_repository import ConversationRepository
@@ -67,10 +69,16 @@ class RenameConversation:
 
 class DeleteConversation:
     def __init__(
-        self, *, conversations: ConversationRepository, agent: AgentRunner, uow: UnitOfWork
+        self,
+        *,
+        conversations: ConversationRepository,
+        agent: AgentRunner,
+        artifacts: MessageArtifactStore,
+        uow: UnitOfWork,
     ):
         self._conversations = conversations
         self._agent = agent
+        self._artifacts = artifacts
         self._uow = uow
 
     async def execute(self, user_id: UUID, conversation_id: UUID) -> None:
@@ -78,24 +86,75 @@ class DeleteConversation:
         await self._conversations.delete(user_id, conversation_id)
         await self._uow.commit()
         await self._agent.delete_thread(conversation_id)
+        await self._artifacts.delete_for_conversation(user_id, conversation_id)
+
+
+def merge_stored_artifacts(
+    messages: list[dict[str, Any]], stored: StoredArtifacts
+) -> list[dict[str, Any]]:
+    """Mezcla los artifacts guardados fuera del grafo (borrador editado, marca de envío) sobre los
+    del checkpoint. Si el correo ya se envió, el `emailDraft` mostrado es la instantánea enviada:
+    una edición tardía no puede pisar el texto que salió."""
+    result = []
+    for message in messages:
+        saved = stored.get(message.get("id", ""))
+        if not saved:
+            result.append(message)
+            continue
+        artifacts = dict(message.get("artifacts") or {})
+        base = artifacts.get("emailDraft") or {}
+        if sent := saved.get("emailSent"):
+            artifacts["emailDraft"] = {**base, **sent["draft"]}
+            artifacts["emailSent"] = {"at": sent["at"], "gmailMessageId": sent["gmailMessageId"]}
+        elif draft := saved.get("emailDraft"):
+            artifacts["emailDraft"] = {**base, **draft}
+        result.append({**message, "artifacts": artifacts})
+    return result
 
 
 class GetHistory:
-    def __init__(self, *, conversations: ConversationRepository, agent: AgentRunner):
+    def __init__(
+        self,
+        *,
+        conversations: ConversationRepository,
+        agent: AgentRunner,
+        artifacts: MessageArtifactStore,
+    ):
         self._conversations = conversations
         self._agent = agent
+        self._artifacts = artifacts
 
     async def execute(self, user_id: UUID, conversation_id: UUID) -> ChatHistory:
         await require_conversation(self._conversations, user_id, conversation_id)
-        return await self._agent.get_history(conversation_id)
+        history = await self._agent.get_history(conversation_id)
+        stored = await self._artifacts.list_for_conversation(user_id, conversation_id)
+        if not stored:
+            return history
+        messages = merge_stored_artifacts(history.messages, stored)
+        return ChatHistory(messages=messages, pending_interrupt=history.pending_interrupt)
+
+
+async def require_email_draft(agent: AgentRunner, conversation_id: UUID, message_id: str) -> None:
+    """404 si el mensaje no existe en el thread o no tiene `emailDraft`."""
+    history = await agent.get_history(conversation_id)
+    message = next((m for m in history.messages if m.get("id") == message_id), None)
+    if message is None or "emailDraft" not in (message.get("artifacts") or {}):
+        raise NotFound("Borrador no encontrado", code="MESSAGE_NOT_FOUND")
 
 
 class UpdateEmailDraft:
-    """Persiste en el artifact `emailDraft` las ediciones del usuario (to, subject, body)."""
+    """Persiste las ediciones del usuario (to, subject, body) en el Store, fuera del grafo."""
 
-    def __init__(self, *, conversations: ConversationRepository, agent: AgentRunner):
+    def __init__(
+        self,
+        *,
+        conversations: ConversationRepository,
+        agent: AgentRunner,
+        artifacts: MessageArtifactStore,
+    ):
         self._conversations = conversations
         self._agent = agent
+        self._artifacts = artifacts
 
     async def execute(
         self,
@@ -108,16 +167,10 @@ class UpdateEmailDraft:
         body: str,
     ) -> None:
         await require_conversation(self._conversations, user_id, conversation_id)
-        history = await self._agent.get_history(conversation_id)
-        message = next((m for m in history.messages if m.get("id") == message_id), None)
-        artifacts = (message or {}).get("artifacts") or {}
-        if message is None or "emailDraft" not in artifacts:
-            raise NotFound("Borrador no encontrado", code="MESSAGE_NOT_FOUND")
-        if "emailSent" in artifacts:
+        await require_email_draft(self._agent, conversation_id, message_id)
+        stored = await self._artifacts.get_for_message(user_id, conversation_id, message_id)
+        if "emailSent" in stored:
             raise EmailAlreadySent()
-        await self._agent.update_message_artifacts(
-            user=AgentUser(id=user_id, name=""),
-            conversation_id=conversation_id,
-            message_id=message_id,
-            patch={"emailDraft": {"to": to, "subject": subject, "body": body}},
+        await self._artifacts.save_draft(
+            user_id, conversation_id, message_id, {"to": to, "subject": subject, "body": body}
         )

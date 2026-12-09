@@ -11,7 +11,7 @@
 | ORM / migraciones | SQLAlchemy 2.0 async + Alembic; driver `psycopg[binary,pool]` v3 (`postgresql+psycopg://`) |
 | DB | PostgreSQL 17 + extensión **pgvector** (imagen `pgvector/pgvector:pg17`); tipo `Vector` vía paquete `pgvector` (`pgvector.sqlalchemy`) |
 | LLM | OpenAI vía `langchain-openai` (`ChatOpenAI`, `OpenAIEmbeddings`) |
-| Orquestación | `langchain`, `langgraph`, checkpointer `langgraph-checkpoint-postgres` (`AsyncPostgresSaver`) |
+| Orquestación | `langchain`, `langgraph`, checkpointer `langgraph-checkpoint-postgres` (`AsyncPostgresSaver`) y `AsyncPostgresStore` para artifacts mutables |
 | Observabilidad | LangSmith (tracing por variables de entorno) + logging JSON |
 | Gmail | Gmail API v1 vía `httpx` (`users.messages.send`, `users.drafts.create`) |
 | Auth | `authlib` o `google-auth` (verificación ID token + refresh), `pyjwt`, `cryptography` (Fernet) |
@@ -86,7 +86,7 @@ autoapplier-api/
 │       ├── auth/             # jwt_service.py, google_oauth.py, fernet_cipher.py, rbac.py
 │       ├── llm/              # factory.py (ChatOpenAI con fallback), prompts/*.py
 │       ├── rag/              # parsers.py, chunker.py, embedder.py, pgvector_store.py, retriever.py
-│       ├── agent/            # state.py, graph.py, nodes/*.py, guardrails/*.py, checkpointer.py, runner.py
+│       ├── agent/            # state.py, graph.py, nodes/*.py, guardrails/*.py, checkpointer.py, artifact_store.py, runner.py
 │       ├── gmail/            # gmail_api_gateway.py
 │       ├── storage/          # local_file_storage.py
 │       ├── observability/    # logging.py, request_id.py, tracing.py

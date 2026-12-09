@@ -20,10 +20,17 @@ if config.config_file_name is not None:
 # Importa aquí los módulos de infrastructure/db/models/* para que `autogenerate` los vea.
 target_metadata = Base.metadata
 
-# Tablas que crea y versiona el checkpointer de LangGraph (`AsyncPostgresSaver.setup()`):
+# Tablas que crea y versiona LangGraph (`AsyncPostgresSaver/AsyncPostgresStore.setup()`):
 # no están en nuestros modelos y Alembic no debe tocarlas ni proponer borrarlas.
 LANGGRAPH_TABLES = frozenset(
-    {"checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations"}
+    {
+        "checkpoints",
+        "checkpoint_blobs",
+        "checkpoint_writes",
+        "checkpoint_migrations",
+        "store",
+        "store_migrations",
+    }
 )
 
 

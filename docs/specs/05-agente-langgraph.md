@@ -139,12 +139,12 @@ async for mode, chunk in graph.astream(inp, config, stream_mode=["messages", "up
 - Desconexión del cliente → se cancela la tarea; el estado queda en el último checkpoint.
 - `run_message_id` (UUID generado por el runner) es el `id` del `AIMessage` final que se guarda en el estado: así `messageId` de los eventos SSE = `id` en `GET /messages` (lo usan `/email/send` y el `PATCH …/artifacts/email-draft` para localizar el mensaje cuyos artifacts se actualizan).
 - Al final del run, el último `AIMessage` lleva `additional_kwargs["artifacts"]` (`emailDraft`, `interviewAnswers`, `savedJobId`) para reconstruir las tarjetas desde el historial.
-- Los artifacts son la única fuente de verdad también tras el run: `AgentRunner.update_message_artifacts` reemplaza el `AIMessage` (mismo `id`, fusión de un nivel) con `aupdate_state` y añade `emailDraft` editado y `emailSent: { at, gmailMessageId }`. Con un interrupt pendiente se **bifurca siempre desde el checkpoint que lo dejó pendiente** (se saltan los checkpoints `update` de ediciones previas) usando como `as_node` el nodo que lo produjo: la profundidad es constante y no hay límite de ediciones y se vuelve a ejecutar el nodo interrumpido para rearmar el interrupt (id nuevo). Respeta el lock por conversación (`409 CONVERSATION_BUSY`).
+- Tras el run, los artifacts del checkpoint son inmutables. Lo que cambia después (borrador editado `emailDraft`, marca `emailSent`) vive en el **LangGraph Store** (`AsyncPostgresStore`, mismo pool que el checkpointer), namespace `(user_id, conversation_id, message_id)` y claves `emailDraft`/`emailSent`, y `GET /messages` lo mezcla al leer. Así editar o enviar no crea checkpoints ni toca el interrupt pendiente (su `id` no cambia). `emailSent` guarda la instantánea enviada; si existe, esa instantánea es el `emailDraft` que se muestra. Al borrar la conversación se borran también sus items del Store.
 - La API de streaming de LangGraph evoluciona (existe también `stream_events(..., version="v3")`). Usa la recomendada por la versión instalada manteniendo **el mismo contrato SSE** de `04-api.md`.
 
 ## Checkpointer
 
-`AsyncPostgresSaver` (paquete `langgraph-checkpoint-postgres`) creado en el `lifespan` con un `AsyncConnectionPool` de psycopg (URL sin `+psycopg`), `await checkpointer.setup()` una vez. El grafo se compila una sola vez: `builder.compile(checkpointer=checkpointer)`.
+`AsyncPostgresSaver` (paquete `langgraph-checkpoint-postgres`) creado en el `lifespan` con un `AsyncConnectionPool` de psycopg (URL sin `+psycopg`), `await checkpointer.setup()` una vez. Sobre el mismo pool se crea el `AsyncPostgresStore` (`await store.setup()`; tablas `store` y `store_migrations`). El grafo se compila una sola vez: `builder.compile(checkpointer=checkpointer)`.
 
 ## Context engineering
 

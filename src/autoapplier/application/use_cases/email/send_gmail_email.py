@@ -3,10 +3,14 @@ from datetime import timedelta
 from uuid import UUID
 
 from autoapplier.application.dto.email import EmailRequest
-from autoapplier.application.ports.agent import AgentRunner, AgentUser
+from autoapplier.application.ports.agent import AgentRunner
 from autoapplier.application.ports.auth import Clock, UnitOfWork
 from autoapplier.application.ports.email_gateway import EmailGateway, GoogleCredentialsStore
-from autoapplier.application.use_cases.chat.conversations import require_conversation
+from autoapplier.application.ports.message_artifacts import MessageArtifactStore
+from autoapplier.application.use_cases.chat.conversations import (
+    require_conversation,
+    require_email_draft,
+)
 from autoapplier.application.use_cases.email._prepare import (
     EmailPreparer,
     audit,
@@ -40,6 +44,7 @@ class SendGmailEmail:
         idempotency: IdempotencyRepository,
         conversations: ConversationRepository,
         agent: AgentRunner,
+        artifacts: MessageArtifactStore,
         clock: Clock,
         uow: UnitOfWork,
     ):
@@ -49,6 +54,7 @@ class SendGmailEmail:
         self._idempotency = idempotency
         self._conversations = conversations
         self._agent = agent
+        self._artifacts = artifacts
         self._clock = clock
         self._uow = uow
 
@@ -97,26 +103,18 @@ class SendGmailEmail:
         return result
 
     async def _record_sent(self, user_id: UUID, request: EmailRequest, result: SentResult) -> None:
-        """Guarda en los artifacts del mensaje el contenido enviado y la marca `emailSent`."""
+        """Guarda en el Store la marca de envío con la instantánea del contenido enviado."""
         if request.conversation_id is None or not request.message_id:
             return
-        patch = {
-            "emailDraft": {
-                "to": request.to,
-                "subject": request.subject,
-                "body": request.body,
-            },
-            "emailSent": {
-                "at": self._clock.now().isoformat(),
-                "gmailMessageId": result.message_id,
-            },
+        sent = {
+            "at": self._clock.now().isoformat(),
+            "gmailMessageId": result.message_id,
+            "draft": {"to": request.to, "subject": request.subject, "body": request.body},
         }
         try:  # el correo ya salió: un fallo aquí no debe convertirse en error de envío
-            await self._agent.update_message_artifacts(
-                user=AgentUser(id=user_id, name=""),
-                conversation_id=request.conversation_id,
-                message_id=request.message_id,
-                patch=patch,
+            await require_email_draft(self._agent, request.conversation_id, request.message_id)
+            await self._artifacts.save_sent(
+                user_id, request.conversation_id, request.message_id, sent
             )
         except Exception:
             logger.warning("no se pudo registrar el envío del email", exc_info=True)

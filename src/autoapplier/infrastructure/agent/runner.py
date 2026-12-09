@@ -11,7 +11,7 @@ from langgraph.types import Command, Interrupt
 
 from autoapplier.application.ports.agent import AgentEvent, AgentUser, ChatHistory
 from autoapplier.application.ports.auth import Clock
-from autoapplier.domain.errors import ConversationBusy, NoPendingInterrupt, NotFound
+from autoapplier.domain.errors import ConversationBusy, NoPendingInterrupt
 from autoapplier.infrastructure.agent.errors import classify_error
 from autoapplier.infrastructure.agent.nodes.common import (
     USER_EMAIL_KEY,
@@ -47,16 +47,6 @@ def _to_chat_message(message: HumanMessage | AIMessage) -> dict[str, Any]:
     if error := message.additional_kwargs.get("error"):
         result["error"] = error
     return result
-
-
-def _merge_artifacts(current: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
-    """Fusión de un nivel: `emailDraft` editado conserva `jobPreview` y demás campos."""
-    merged = dict(current)
-    for key, value in patch.items():
-        old = merged.get(key)
-        both_dicts = isinstance(old, dict) and isinstance(value, dict)
-        merged[key] = {**old, **value} if both_dicts else value
-    return merged
 
 
 def _is_error(message: Any) -> bool:
@@ -176,62 +166,7 @@ class LangGraphAgentRunner:
         if checkpointer:  # `False`/None si el grafo se compiló sin checkpointer
             await checkpointer.adelete_thread(str(conversation_id))
 
-    async def update_message_artifacts(
-        self,
-        *,
-        user: AgentUser,
-        conversation_id: UUID,
-        message_id: str,
-        patch: dict[str, Any],
-    ) -> None:
-        async with self._run_lock(conversation_id):
-            config = self._thread(conversation_id)
-            snapshot = await self._graph.aget_state(config)
-            history = (snapshot.values or {}).get("messages", [])
-            target = next(
-                (m for m in history if isinstance(m, AIMessage) and m.id == message_id), None
-            )
-            if target is None:
-                raise NotFound("Mensaje no encontrado", code="MESSAGE_NOT_FOUND")
-            artifacts = _merge_artifacts(target.additional_kwargs.get("artifacts") or {}, patch)
-            updated = AIMessage(
-                content=target.content,
-                id=target.id,  # mismo id: el reducer `add_messages` reemplaza el mensaje
-                additional_kwargs={**target.additional_kwargs, "artifacts": artifacts},
-            )
-            pending = any(task.interrupts for task in snapshot.tasks)
-            # con un interrupt pendiente, `as_node` debe ser el nodo que lo precede: así el
-            # nodo interrumpido sigue en `next` y se puede re-ejecutar para rearmar el interrupt
-            as_node = _UPDATE_AS_NODE
-            if pending:
-                # hijo del checkpoint original (no del último): la cadena no crece con cada edición
-                config, as_node = await self._fork_point(snapshot)
-            await self._graph.aupdate_state(config, {"messages": [updated]}, as_node=as_node)
-            if pending:
-                # el interrupt se pierde al actualizar el estado: se vuelve a disparar (id nuevo)
-                run_config = self._config(user, conversation_id, str(uuid4()))
-                await self._drain(None, run_config)
-                if not await self._pending_interrupts(conversation_id):
-                    logger.warning(
-                        "pending interrupt was not re-armed",
-                        extra={"conversation_id": str(conversation_id)},
-                    )
-
     # --- internals -------------------------------------------------------------------------
-
-    async def _fork_point(self, snapshot: Any) -> tuple[RunnableConfig, str]:
-        """Checkpoint desde el que se bifurca al reescribir un estado con interrupt pendiente y
-        nodo que lo produjo (`as_node`). Los checkpoints creados por `aupdate_state` repiten el
-        `next` de su padre: se retrocede hasta el original (el que dejó el interrupt pendiente) y
-        se devuelve `next[-1]` de su padre. Bifurcar siempre desde ahí mantiene la profundidad
-        constante, sin importar cuántas ediciones haya."""
-        cursor = snapshot
-        while cursor.parent_config:
-            parent = await self._graph.aget_state(cursor.parent_config)
-            if parent.next and parent.next != snapshot.next:
-                return cursor.config, parent.next[-1]
-            cursor = parent
-        return snapshot.config, _UPDATE_AS_NODE
 
     def _run_lock(self, conversation_id: UUID) -> "_RunLock":
         return _RunLock(self._active, str(conversation_id))

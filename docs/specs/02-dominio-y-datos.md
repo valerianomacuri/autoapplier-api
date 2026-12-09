@@ -119,9 +119,10 @@ conversations(id uuid pk, user_id fk, title text, created_at, updated_at)
 refresh_tokens(...), google_credentials(...)
 idempotency_keys(user_id uuid, key text, response_json jsonb, created_at timestamptz,
       primary key (user_id, key))           -- envío de emails; se purgan > 24 h
--- Tablas del checkpointer de LangGraph: las crea AsyncPostgresSaver.setup() en el lifespan.
--- No hay tabla de «emails enviados»: el borrador (editable) y la marca de envío viven en los
--- `artifacts` del AIMessage dentro del checkpoint (`emailDraft` y `emailSent`, ver 05 y 04).
+-- Tablas de LangGraph (no están en nuestros modelos; Alembic las ignora): las crean
+-- AsyncPostgresSaver.setup() (checkpoints*) y AsyncPostgresStore.setup() (`store`, `store_migrations`)
+-- en el lifespan. No hay tabla de «emails enviados»: el borrador editado y la marca de envío viven
+-- en el Store, namespace (user_id, conversation_id, message_id), claves `emailDraft`/`emailSent`.
 ```
 
 ## Métricas del dashboard
