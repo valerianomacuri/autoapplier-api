@@ -70,6 +70,7 @@ def route(intent: str = "apply_email", **kw: Any) -> RouteDecision:
     base: dict[str, Any] = {
         "intent": intent,
         "revise_target": None,
+        "mail_query": None,
         "job_description": None,
         "questions_raw": None,
         "message_contains_job": True,  # la JD va en el mensaje salvo que el test diga otra cosa

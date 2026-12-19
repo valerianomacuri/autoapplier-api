@@ -27,6 +27,8 @@ STATUS_LABELS = {
     "answering": "Preparando las respuestas…",
     "validating": "Validando el resultado…",
     "saving": "Guardando la posición…",
+    "listing_emails": "Buscando en tu Gmail…",
+    "sending_email": "Enviando el correo…",
 }
 
 

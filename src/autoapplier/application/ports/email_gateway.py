@@ -28,6 +28,10 @@ class GoogleCredentialsStore(Protocol):
         """Lanza `GmailNotConnected` si no hay credencial o Google responde `invalid_grant`."""
         ...
 
+    async def has_scope(self, user_id: UUID, scope: str) -> bool:
+        """True si el usuario concedió `scope` al conectar Gmail."""
+        ...
+
     def invalidate_access_token(self, user_id: UUID) -> None:
         """Descarta el access token en caché (p. ej. tras un 401)."""
         ...

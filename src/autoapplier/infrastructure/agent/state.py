@@ -18,8 +18,22 @@ class AgentState(TypedDict, total=False):
 
     messages: Annotated[list[AnyMessage], add_messages]  # historial visible del thread
     user_id: str
-    intent: Literal["apply_email", "interview_answers", "save_job", "revise", "out_of_scope"] | None
+    intent: (
+        Literal[
+            "apply_email",
+            "interview_answers",
+            "save_job",
+            "revise",
+            "list_emails",
+            "send_email",
+            "out_of_scope",
+        ]
+        | None
+    )
     revise_target: Literal["email", "answers"] | None
+    mail_query: str | None  # consulta de Gmail para `list_emails` (la deduce el router)
+    # resultado de la confirmación de envío: `stale` = el borrador cambió mientras se confirmaba
+    send_decision: Literal["approved", "rejected", "stale"] | None
     user_input: str  # último mensaje del usuario, ya sanitizado
     job_description: str | None  # texto de la JD (no confiable)
     job: dict[str, Any] | None

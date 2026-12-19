@@ -8,12 +8,27 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Intent = Literal["apply_email", "interview_answers", "save_job", "revise", "out_of_scope"]
+Intent = Literal[
+    "apply_email",
+    "interview_answers",
+    "save_job",
+    "revise",
+    "list_emails",
+    "send_email",
+    "out_of_scope",
+]
 
 
 class RouteDecision(BaseModel):
     intent: Intent
     revise_target: Literal["email", "answers"] | None
+    mail_query: str | None = Field(
+        description=(
+            "Solo para list_emails: consulta de búsqueda de Gmail (p. ej. "
+            "«from:acme newer_than:7d») deducida de lo que pide el usuario; null para los últimos "
+            "correos o cualquier otro intent."
+        )
+    )
     job_description: str | None = Field(
         description="Texto de la oferta de trabajo si el mensaje contiene una, tal cual."
     )

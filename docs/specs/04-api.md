@@ -112,10 +112,10 @@ Formas exactas en `02-dominio-y-datos.md` §Métricas.
 | DELETE | `/chat/conversations/{id}` | 204 (borra también el thread del checkpointer) |
 | GET | `/chat/conversations/{id}/messages` | historial + interrupción pendiente |
 | POST | `/chat/conversations/{id}/messages` | **SSE**. Body `{ content: string }` |
-| POST | `/chat/conversations/{id}/resume` | **SSE**. Body `{ interruptId, decision: "approve"|"reject", edits?: Partial<JobPostingInput> }` |
+| POST | `/chat/conversations/{id}/resume` | **SSE**. Body `{ interruptId, decision: "approve"|"reject", edits?: Partial<JobPostingInput>, contentHash?: string }` (`contentHash`: solo `confirm_send_email`; huella del contenido que el usuario vio al aprobar) |
 
 `GET .../messages` → `{ messages: ChatMessage[], pendingInterrupt: Interrupt | null }`
-`ChatMessage`: `{ id, role: "user"|"assistant", content, createdAt, artifacts?: { emailDraft?: EmailDraft, emailSent?: { at: string, gmailMessageId: string }, interviewAnswers?: InterviewAnswer[], savedJobId?: string }, error?: { code: string, retryable: boolean } }`
+`ChatMessage`: `{ id, role: "user"|"assistant", content, createdAt, artifacts?: { emailDraft?: EmailDraft, emailSent?: { at: string, gmailMessageId: string }, interviewAnswers?: InterviewAnswer[], savedJobId?: string, emails?: MailboxEmail[], gmailConnect?: { reason: "not_connected" | "missing_scope" } }, error?: { code: string, retryable: boolean } }`
 
 `error` solo aparece en el mensaje del asistente que el runner añade al thread cuando un run falla (`content` = el mismo `message` del evento SSE `error`). La UI lo usa para mostrar el botón **Reintentar**.
 
@@ -132,13 +132,18 @@ Formas exactas en `02-dominio-y-datos.md` §Métricas.
 | `interview_answers` | `InterviewAnswer[]` | respuestas finales validadas |
 | `interrupt` | `Interrupt` | el grafo se pausó esperando decisión humana |
 | `job_saved` | `{ jobId }` | tras aprobar el guardado |
+| `emails` | `{ emails: MailboxEmail[] }` | el agente listó correos (`list_emails`) |
+| `email_sent` | `{ messageId, gmailMessageId }` | tras aprobar y enviar el último borrador por el MCP de Gmail (`messageId` = mensaje del borrador) |
 | `error` | `{ code, message, retryable }` | error del run (siempre seguido de `done`). `code`: `UPSTREAM_ERROR` (OpenAI caído tras los reintentos), `LLM_OUTPUT_INVALID` (salida inutilizable tras el reintento con feedback), `AGENT_ERROR` (resto; `retryable=false` si se excedió el límite de pasos). El `message` nunca incluye detalles internos |
 | `done` | `{ messageId }` | fin del run (siempre el último evento salvo desconexión) |
 
 ```ts
 EmailDraft = { to: string[]; subject: string; body: string; jobPreview: { company: string; position: string } | null }
 InterviewAnswer = { question: string; answer: string }
-Interrupt = { id: string; type: "confirm_save_job"; payload: { job: JobPostingInput; duplicateOf: string | null } }
+Interrupt =
+  | { id: string; type: "confirm_save_job"; payload: { job: JobPostingInput; duplicateOf: string | null } }
+  | { id: string; type: "confirm_send_email"; payload: { messageId: string; to: string[]; cc: string[]; subject: string; body: string; attachments: string[]; contentHash: string; gmailConnected: boolean } }
+MailboxEmail = { id: string; threadId: string | null; from: string; subject: string; date: string; snippet: string }
 JobPostingInput = Omit<JobPosting, "id" | "createdAt" | "updatedAt">
 ```
 
@@ -152,7 +157,7 @@ Límite de uso: `POST .../messages` y `POST .../resume` comparten un límite de 
 
 | Método | Ruta | Body / Respuesta |
 |---|---|---|
-| GET | `/email/capabilities` | `{ gmailConnected, canSend, canCreateDraft, supportsAttachments, maxAttachmentMb }` |
+| GET | `/email/capabilities` | `{ gmailConnected, canSend, canCreateDraft, supportsAttachments, maxAttachmentMb, canListEmails }` (`canListEmails`: Gmail conectado con el scope `gmail.readonly`) |
 | POST | `/email/drafts` | `EmailRequest` → `{ draftId, viewUrl }` (la UI abre `viewUrl` en pestaña nueva) |
 | POST | `/email/send` | `EmailRequest` + header `Idempotency-Key: <uuid>` → `{ messageId, threadId }` |
 

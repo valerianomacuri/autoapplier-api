@@ -70,7 +70,9 @@ Falla → 1 reintento con `validation_feedback`. Segunda falla → se entrega co
 | Botón "Reintentar" en la UI | reenvía el último mensaje del usuario (`POST /messages` con el mismo contenido); el runner detecta que el último mensaje del thread es un error y lo reemplaza |
 | Google token inválido | refresh automático; `invalid_grant` → `409 GMAIL_NOT_CONNECTED` → UI "Reconectar Gmail" |
 | Gmail no disponible | `502 UPSTREAM_ERROR retryable=true`; la tarjeta del email conserva el texto editado (estado en el frontend) para reintentar |
-| Doble envío | `Idempotency-Key` obligatorio en `/email/send`; sin reintentos automáticos de envío |
+| Doble envío | `Idempotency-Key` obligatorio en `/email/send`; sin reintentos automáticos de envío. Por el agente (MCP): clave derivada de conversación + mensaje + contenido (24 h), sin `RetryPolicy` en el nodo de envío |
+| Correos del buzón (MCP) | Entrada no confiable: `list_emails` solo devuelve metadatos y snippet a la UI, nunca al LLM. `send_email` envía únicamente el borrador guardado y aprobado por el usuario (huella `contentHash`); el LLM no elige destinatario ni cuerpo. Sin «permitir siempre» |
+| Falta el scope `gmail.readonly` | `409 GMAIL_NOT_CONNECTED` con `reason = missing_scope` → botón «Reconectar Gmail» |
 | Ingesta fallida | `status=failed` con mensaje; el usuario puede borrar y re-subir |
 
 ## Criterios de aceptación

@@ -80,3 +80,27 @@ Con una conversación que tenga una tarjeta de email: (a) editar asunto/destinat
 | Fecha | Cuenta de pruebas | Pasos 1–7 | Notas |
 |---|---|---|---|
 | _pendiente_ | | | Aún no ejecutada con Gmail real |
+
+---
+
+## B10 · Gmail por MCP (listar y enviar el último borrador)
+
+### Prerrequisitos
+1. Pantalla de consentimiento: añadir también `https://www.googleapis.com/auth/gmail.readonly`. Volver a conectar la cuenta de pruebas (si Google no devuelve refresh token, revocar el acceso en <https://myaccount.google.com/permissions> y repetir el login).
+2. `.env`: `GMAIL_MCP_URL`, `GMAIL_MCP_LIST_TOOL`, `GMAIL_MCP_SEND_TOOL`.
+3. **Spike:** llamar a `tools/list` en `GMAIL_MCP_URL` con un access token real y confirmar nombres de herramienta, argumentos y forma de la respuesta; ajustar `gmail_mcp_gateway.py` si difieren.
+
+### Pasos
+1. En el chat: «muéstrame mis últimos correos». **Esperado:** tarjeta «Tus últimos correos» con remitente, asunto, fecha y snippet.
+2. Sin el scope `gmail.readonly` (cuenta que conectó antes): mismo mensaje. **Esperado:** aviso y botón «Reconectar Gmail».
+3. Generar 2–3 borradores en la misma conversación, editar el último en la tarjeta y escribir «envía el email». **Esperado:** tarjeta «¿Permitir que Autoapplier use Gmail?» con el destinatario y el asunto **del último borrador editado**; «Ver detalles» muestra el cuerpo; sin botón «Permitir siempre».
+4. Pulsar **Denegar** (o `Esc`). **Esperado:** «Entendido, no envié el correo.» y nada en la carpeta de enviados.
+5. Repetir y pulsar **Permitir una vez** (o `⏎`). **Esperado:** el correo llega con las ediciones y el borrador pasa a «Enviado».
+6. Con la tarjeta abierta, editar el borrador en otra pestaña y pulsar **Permitir una vez**. **Esperado:** no se envía y aparece una confirmación nueva con el contenido actualizado.
+7. Pedir «envía el email» otra vez sin borradores pendientes. **Esperado:** «No hay ningún borrador de email pendiente de enviar…», sin tarjeta.
+
+### Registro (B10)
+
+| Fecha | Cuenta de pruebas | Pasos 1–7 | Notas |
+|---|---|---|---|
+| _pendiente_ | | | Aún no ejecutada con Gmail real |

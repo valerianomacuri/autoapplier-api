@@ -14,7 +14,9 @@ from autoapplier.domain.errors import Unauthenticated, UpstreamError
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"  # noqa: S105
-SCOPES = "openid email profile https://www.googleapis.com/auth/gmail.compose"
+GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+SCOPES = f"openid email profile {GMAIL_COMPOSE_SCOPE} {GMAIL_READONLY_SCOPE}"
 
 STATE_COOKIE = "aa_oauth"
 STATE_TTL_S = 300

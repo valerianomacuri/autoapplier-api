@@ -87,7 +87,10 @@ def make_route_intent(deps: AgentDeps):
         update: dict[str, Any] = {
             "intent": intent,
             "revise_target": target if intent == "revise" else None,
+            "mail_query": (decision.mail_query or "") if intent == "list_emails" else None,
         }
+        if intent == "send_email":
+            update["send_decision"] = None  # nueva petición de envío: se vuelve a confirmar
         if intent == "apply_email" or (intent == "save_job" and decision.message_contains_job):
             # JD nueva: manda la última y se vuelve a preguntar por guardarla
             update |= _new_job_update(decision.job_description or user_input)

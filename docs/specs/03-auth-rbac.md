@@ -21,8 +21,8 @@ Frontend                       API                                   Google
    │──► POST /api/v1/auth/refresh (cookie) → { access_token, user }     │
 ```
 
-- **Scopes de Google:** `openid email profile https://www.googleapis.com/auth/gmail.compose`.
-  `gmail.compose` permite crear borradores y enviar con la Gmail API.
+- **Scopes de Google:** `openid email profile https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly`.
+  `gmail.compose` permite crear borradores y enviar (Gmail API y MCP). `gmail.readonly` permite que el agente liste correos por el MCP; los usuarios que conectaron Gmail antes no lo tienen y deben volver a conectar (`409 GMAIL_NOT_CONNECTED` con `details.reason = "missing_scope"`). Los scopes concedidos se guardan en `GoogleCredential.scopes`.
 - `prompt=consent` solo si el usuario aún no tiene `GoogleCredential` (para obtener `refresh_token`).
 - Si Google no devuelve `refresh_token` y no existe uno guardado → el usuario puede usar la app, pero las funciones de Gmail devuelven `409 GMAIL_NOT_CONNECTED` y la UI ofrece "Reconectar Gmail" (repite el login con `prompt=consent`).
 

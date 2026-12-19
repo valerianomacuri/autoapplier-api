@@ -15,6 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from tests.fake_email import FakeEmailGateway
 from tests.fake_llm import FakeLlm, FakeModerator
+from tests.fake_mailbox import FakeMailboxGateway
 
 from autoapplier.application.dto.jobs import JobPostingInput
 from autoapplier.application.ports.auth import GoogleIdentity
@@ -60,7 +61,12 @@ class FakeGoogle:
 
 
 def identity(
-    sub: str, email: str, *, refresh_token: str | None = "g-refresh", name: str = "Test"
+    sub: str,
+    email: str,
+    *,
+    refresh_token: str | None = "g-refresh",
+    name: str = "Test",
+    scopes: str = "openid email",
 ) -> GoogleIdentity:
     return GoogleIdentity(
         sub=sub,
@@ -68,7 +74,7 @@ def identity(
         name=name,
         avatar_url=None,
         refresh_token=refresh_token,
-        scopes="openid email",
+        scopes=scopes,
     )
 
 
@@ -108,6 +114,11 @@ def fake_email() -> FakeEmailGateway:
 
 
 @pytest.fixture
+def fake_mailbox() -> FakeMailboxGateway:
+    return FakeMailboxGateway()
+
+
+@pytest.fixture
 def fake_moderator() -> FakeModerator:
     return FakeModerator()
 
@@ -117,6 +128,7 @@ async def app(
     fake_google: FakeGoogle,
     fake_llm: FakeLlm,
     fake_email: FakeEmailGateway,
+    fake_mailbox: FakeMailboxGateway,
     fake_moderator: FakeModerator,
     tmp_path,
 ):
@@ -141,6 +153,7 @@ async def app(
         embedder=FakeEmbedder(),
         llm=fake_llm,
         email_gateway=fake_email,
+        mailbox_gateway=fake_mailbox,
         moderator=fake_moderator,
     )
     async with application.router.lifespan_context(application):

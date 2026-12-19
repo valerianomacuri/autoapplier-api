@@ -30,6 +30,18 @@ class SentResult:
 
 
 @dataclass(frozen=True, slots=True)
+class EmailSummary:
+    """Resumen de un correo del buzón (solo metadatos y snippet, nunca el cuerpo completo)."""
+
+    id: str
+    thread_id: str | None
+    sender: str
+    subject: str
+    date: str
+    snippet: str
+
+
+@dataclass(frozen=True, slots=True)
 class GatewayCapabilities:
     """Qué acciones de email ofrece el gateway (la Gmail API admite todas, incluidos adjuntos)."""
 
@@ -48,3 +60,5 @@ class EmailCapabilities:
     # no acepta `attachments`, el envío con adjuntos se rechaza (400) sin enviar nada.
     supports_attachments: bool
     max_attachment_mb: int
+    # el scope de lectura (`gmail.readonly`) está concedido: sin él no se pueden listar correos
+    can_list_emails: bool = False

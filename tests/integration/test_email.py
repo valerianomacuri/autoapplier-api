@@ -58,6 +58,7 @@ async def test_capabilities_connected(client, fake_google, new_client, fake_emai
         "canCreateDraft": True,
         "supportsAttachments": True,
         "maxAttachmentMb": 25,
+        "canListEmails": False,  # el login de pruebas no concede `gmail.readonly`
     }
     fake_email.caps = GatewayCapabilities(True, False, False, False)
     body = (await client.get(f"{API}/capabilities", headers=bearer(a))).json()

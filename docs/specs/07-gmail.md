@@ -1,8 +1,17 @@
-# 07 · Gmail (enviar, borrador, adjuntos)
+# 07 · Gmail (enviar, borrador, adjuntos; y buzón por MCP para el agente)
 
-## Decisión: Gmail API directa, sin MCP
+## Decisión: dos vías que conviven
 
-El envío se hace con la **Gmail API** (`https://gmail.googleapis.com/gmail/v1/users/me/...`) usando el access token OAuth del usuario. Se evaluó y descartó el servidor MCP remoto de Google (`gmailmcp.googleapis.com`):
+| Vía | Quién la usa | Qué hace | Scope |
+|---|---|---|---|
+| **Gmail API directa** | la UI (`/email/*`) | crear borrador, enviar con adjuntos PDF, idempotencia | `gmail.compose` |
+| **MCP oficial de Gmail** (`gmailmcp.googleapis.com`) | el agente (chat) | **listar correos** y **enviar el último borrador** de la conversación | `gmail.readonly` (listar) y `gmail.compose` (enviar) |
+
+La vía MCP es una funcionalidad aparte y **no sustituye** a la de la UI. Solo ofrece esas dos acciones y el envío exige siempre confirmación humana (ver «Vía del agente: MCP» más abajo).
+
+### Vía de la UI: Gmail API directa
+
+El envío desde la tarjeta del email se hace con la **Gmail API** (`https://gmail.googleapis.com/gmail/v1/users/me/...`) usando el access token OAuth del usuario. Para esa vía se evaluó y descartó el servidor MCP remoto de Google (`gmailmcp.googleapis.com`):
 
 - El envío es **determinista**: lo dispara el usuario desde la UI (modal de confirmación) y ningún agente elige herramientas. El agente no tiene acceso a Gmail (`05-agente-langgraph.md`). MCP aporta descubrimiento y selección de herramientas, que aquí no se usan.
 - El MCP de Google exige confirmación propia (`input_required`) y un protocolo HTTP sin sesión (versión 2026-07-28) que el SDK de Python no soporta; implicaba código a mano y aprobar confirmaciones del servidor en nombre del usuario.
@@ -63,9 +72,42 @@ Email generado → tarjeta editable (Para, Asunto, Cuerpo, [Adjuntar PDF])
    └─ "Abrir borrador en Gmail"  → POST /email/drafts → window.open(viewUrl, "_blank")
 ```
 
+## Vía del agente: MCP oficial de Gmail
+
+El agente (`05-agente-langgraph.md`) tiene dos intenciones nuevas que usan el MCP de Gmail. El cliente es `GmailMcpGateway` (`infrastructure/gmail/gmail_mcp_gateway.py`): JSON-RPC `tools/call` por HTTP con `httpx` contra `GMAIL_MCP_URL` (por defecto `https://gmailmcp.googleapis.com/mcp/v1`) con el access token del usuario (`GoogleCredentialsStore`). Se escribe a mano porque el SDK de Python de MCP no soporta el protocolo sin sesión del servidor. Acepta respuestas JSON y SSE, y lee el resultado de `structuredContent` o del JSON dentro de `content[].text`.
+
+| Acción | Intent | Herramienta MCP (configurable) | Confirmación |
+|---|---|---|---|
+| Listar correos | `list_emails` | `GMAIL_MCP_LIST_TOOL` (por defecto `search_threads`) | no (solo lectura) |
+| Enviar el último borrador | `send_email` | `GMAIL_MCP_SEND_TOOL` (por defecto `send_message`) | **sí**, siempre |
+
+> **Pendiente de verificar contra el servidor real:** los nombres de herramienta, los argumentos (`query`, `pageSize`, `to`, `cc`, `subject`, `body`, `attachments`) y la forma de las respuestas se dejaron configurables o defensivos. Antes de dar la fase por cerrada, llamar a `tools/list` con un token real y ajustar el adaptador. Si el servidor responde `input_required` (confirmación propia de Google), hoy se informa como error no reintentable y no se envía nada.
+
+### Listar correos (`ListEmails`)
+- Requiere Gmail conectado **y** el scope `gmail.readonly`. Si falta: `GMAIL_NOT_CONNECTED` con `details.reason = "missing_scope"` (el usuario debe volver a conectar su cuenta; los que conectaron antes de esta función no tienen el scope).
+- La consulta (`mail_query`) la deduce el router a partir del mensaje; se recorta a 200 caracteres y `max_results ≤ 20` (10 por defecto).
+- Devuelve solo metadatos y snippet (`EmailSummary`: id, hilo, remitente, asunto, fecha, snippet), nunca cuerpos. El resultado se emite como evento SSE `emails` y se guarda como artifact `emails` del mensaje.
+- Los correos son **entrada no confiable** (inyección de prompt): no se pasan al LLM; solo se muestran en la UI.
+- Auditoría (`email_audit`, acción `list`): sin consulta ni contenido.
+
+### Enviar el último borrador (`LoadLastDraft` + `SendLastDraft`)
+1. **«Último borrador»** = el `emailDraft` más reciente de la conversación que aún no tenga `emailSent`, con las ediciones guardadas en el Store (`latest_email_draft` sobre `merge_stored_artifacts`). Si hay 5 borradores se elige el último; si el usuario lo editó, se envía editado. Sin borrador → mensaje «No hay ningún borrador de email pendiente de enviar» y no se abre ninguna tarjeta.
+2. **Confirmación humana** (`confirm_send_email`, `interrupt()`): el grafo se pausa con `{messageId, to, cc, subject, body, attachments, contentHash, gmailConnected}`. El LLM **no** interviene en el contenido: ni destinatarios ni cuerpo salen de él.
+3. **Aprobar** (`decision: "approve"` + `contentHash`): el nodo vuelve a leer el borrador; si su huella no coincide con la que vio el usuario (se editó mientras confirmaba, o el cliente no la envió), **no envía** y abre una confirmación nueva con el contenido actual. **Rechazar** o escribir otro mensaje: no se envía nada («Entendido, no envié el correo.»).
+4. `SendLastDraft`: valida con `EmailPreparer` (asunto, cuerpo, destinatarios, guardrail de salida), idempotencia con clave `agent:` + sha256(conversación, mensaje, contenido) por 24 h, envía por MCP con `call_with_token_retry`, audita (`send_mcp`) y guarda `emailSent` en el Store. Un fallo al guardar la marca no revierte el envío.
+5. El nodo de envío **no** tiene `RetryPolicy`, y el gateway no reintenta un envío que pudo llegar al servidor (error ambiguo `retryable=false`).
+6. Errores: Gmail desconectado → mensaje con botón «Conectar Gmail» (artifact `gmailConnect`); otros → «No pude enviar el correo: …» en el chat.
+
+### Interfaz
+Tarjeta «¿Permitir que Autoapplier use Gmail?» (`GmailPermissionCard`): cabecera «Gmail», descripción con destinatario y asunto, «Ver detalles» (cuerpo), «Los datos compartidos incluyen: datos de contacto», y los botones **Denegar** (`Esc`) y **Permitir una vez** (`⏎`). No hay «Permitir siempre».
+
+### Configuración
+`GMAIL_MCP_URL`, `GMAIL_MCP_LIST_TOOL`, `GMAIL_MCP_SEND_TOOL` (`.env.example`). Pantalla de consentimiento de Google: añadir también el scope `gmail.readonly` (restringido: puede requerir verificación de la app).
+
 ## Pruebas
 
 - Unit: `FakeEmailGateway`; validación de adjuntos ajenos (404), no-PDF (415), tamaño (413).
 - Gateway (`tests/integration/test_gmail_api_gateway.py`, `httpx.MockTransport`, sin red): MIME decodificado (To/Cc/Subject/cuerpo/PDF), tildes y nombres de adjunto no ASCII, borrador con URL, 401/403/400, reintentos de borrador, envío ambiguo sin reintento, errores de conexión reintentados, 429, inyección de cabeceras.
 - Idempotencia: dos `POST /email/send` con la misma key → el gateway recibe una sola llamada.
 - Prueba manual documentada en `docs/manual-tests.md` contra Gmail real con una cuenta de pruebas.
+- Vía MCP: `tests/integration/test_gmail_mcp_gateway.py` (`httpx.MockTransport`: listar, enviar, SSE, 401, reintentos solo en listar, timeout de envío ambiguo, `isError`/`input_required`, nombres configurables) y `tests/integration/test_chat_mailbox.py` (listar con y sin scope, confirmar/denegar, falta de huella, el último de varios borradores, edición durante la confirmación, sin borrador, borrador ya enviado, fallo y reintento, aislamiento entre usuarios) con `FakeMailboxGateway`.

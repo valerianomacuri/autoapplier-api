@@ -3,6 +3,7 @@ from uuid import UUID
 
 from autoapplier.application.ports.email_gateway import EmailGateway, GoogleCredentialsStore
 from autoapplier.application.use_cases.email._prepare import MAX_ATTACHMENT_MB
+from autoapplier.application.use_cases.email.list_emails import GMAIL_READONLY_SCOPE
 from autoapplier.domain.entities.email import EmailCapabilities
 from autoapplier.domain.errors import DomainError
 
@@ -29,4 +30,5 @@ class GetEmailCapabilities:
             can_send=caps.can_send,
             supports_attachments=caps.draft_supports_attachments,
             max_attachment_mb=MAX_ATTACHMENT_MB,
+            can_list_emails=await self._credentials.has_scope(user_id, GMAIL_READONLY_SCOPE),
         )

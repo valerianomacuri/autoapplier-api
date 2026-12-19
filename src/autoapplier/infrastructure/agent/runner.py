@@ -29,6 +29,22 @@ _UPDATE_AS_NODE = "respond_blocked"  # nodo terminal (→ END): no dispara nodos
 
 def interrupt_to_dto(item: Interrupt) -> dict[str, Any]:
     value = item.value
+    if value["type"] == "confirm_send_email":
+        send_keys = (
+            "messageId",
+            "to",
+            "cc",
+            "subject",
+            "body",
+            "attachments",
+            "contentHash",
+            "gmailConnected",
+        )
+        return {
+            "id": item.id,
+            "type": value["type"],
+            "payload": {k: value[k] for k in send_keys},
+        }
     payload: dict[str, Any] = {"job": value["job"], "duplicateOf": value.get("duplicateOf")}
     if value.get("error"):  # el guardado falló la validación: se muestra al reabrir la tarjeta
         payload["error"] = value["error"]

@@ -112,6 +112,22 @@ def merge_stored_artifacts(
     return result
 
 
+def latest_email_draft(
+    messages: list[dict[str, Any]], stored: StoredArtifacts
+) -> tuple[str, dict[str, Any]] | None:
+    """`(message_id, draft)` del último `emailDraft` de la conversación aún sin enviar.
+
+    `messages` son dicts `{"id", "artifacts"}` en orden cronológico; el borrador ya incluye las
+    ediciones guardadas fuera del grafo (`merge_stored_artifacts`). Un borrador enviado se salta:
+    «el último» es siempre uno que todavía puede salir.
+    """
+    for message in reversed(merge_stored_artifacts(messages, stored)):
+        artifacts = message.get("artifacts") or {}
+        if (draft := artifacts.get("emailDraft")) and "emailSent" not in artifacts:
+            return message["id"], draft
+    return None
+
+
 class GetHistory:
     def __init__(
         self,

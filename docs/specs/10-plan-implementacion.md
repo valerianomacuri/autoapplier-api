@@ -42,6 +42,11 @@ Cada fase = una sesión de Claude Code. No empieces una fase sin la anterior en 
 - `GoogleCredentialsStore`, `GmailApiGateway`, capacidades estáticas, `/email/capabilities`, `/email/drafts`, `/email/send` con idempotencia, adjuntos PDF.
 - **Acepta:** tests del gateway con transporte HTTP simulado; prueba manual con Gmail real documentada en `docs/manual-tests.md` (borrador se abre con `viewUrl`, envío llega, PDF adjunto visible).
 
+## B10 · Gmail por MCP para el agente (listar y enviar el último borrador) `[~]`
+- `MailboxGateway` (puerto), `GmailMcpGateway` (JSON-RPC con `httpx`), scope `gmail.readonly`, `ListEmails`, `LoadLastDraft`, `SendLastDraft`, intents `list_emails` y `send_email`, nodo `confirm_send_email` con `interrupt()`, eventos `emails` / `email_sent`, `canListEmails` en `/email/capabilities`.
+- **Acepta:** tests de `test_gmail_mcp_gateway.py` y `test_chat_mailbox.py`; prueba manual con Gmail real (`docs/manual-tests.md`).
+- **Pendiente:** verificar con `tools/list` del servidor real los nombres de herramienta, los argumentos y el comportamiento de `input_required`; por eso la fase queda `[~]`.
+
 ## B7 · Guardrails, seguridad y resiliencia `[x]`
 - Guardrails de entrada/salida completos (incluye juez de groundedness y moderación), headers de seguridad, rate limiting, lock por conversación, RetryPolicy en nodos, fallbacks de modelo, manejo de errores del runner, botón reintentar (contrato).
 - **Acepta:** criterios de `08-guardrails-seguridad-resiliencia.md`.

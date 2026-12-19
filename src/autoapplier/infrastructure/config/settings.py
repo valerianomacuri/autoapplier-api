@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
     admin_emails: str = ""
 
+    # MCP oficial de Gmail (solo lo usa el agente; la UI sigue con la Gmail API directa)
+    gmail_mcp_url: str = "https://gmailmcp.googleapis.com/mcp/v1"
+    gmail_mcp_list_tool: str = "search_threads"
+    gmail_mcp_send_tool: str = "send_message"
+
     openai_api_key: str = ""
     openai_chat_model: str = ""
     openai_fallback_model: str = ""

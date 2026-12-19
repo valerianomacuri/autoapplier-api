@@ -87,7 +87,7 @@ autoapplier-api/
 │       ├── llm/              # factory.py (ChatOpenAI con fallback), prompts/*.py
 │       ├── rag/              # parsers.py, chunker.py, embedder.py, pgvector_store.py, retriever.py
 │       ├── agent/            # state.py, graph.py, nodes/*.py, guardrails/*.py, checkpointer.py, artifact_store.py, runner.py
-│       ├── gmail/            # gmail_api_gateway.py
+│       ├── gmail/            # gmail_api_gateway.py (UI), gmail_mcp_gateway.py (agente, MCP)
 │       ├── storage/          # local_file_storage.py
 │       ├── observability/    # logging.py, request_id.py, tracing.py
 │       └── http/

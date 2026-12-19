@@ -8,7 +8,9 @@
 4. Ajustes sobre el último resultado de la conversación ("hazlo más corto", "más formal", "en inglés") reutilizando el último email o respuestas.
 5. Todo lo demás → respuesta breve explicando qué puede hacer (no responde temas fuera de alcance).
 
-El agente **no** tiene acceso a herramientas de Gmail. El envío lo dispara el usuario por REST (`07-gmail.md`). La búsqueda en la base de conocimiento está en `06-rag.md`.
+6. **Gmail por MCP** (`07-gmail.md`): `list_emails` (listar correos, solo lectura) y `send_email` (enviar el **último borrador** de la conversación). El envío nunca lo decide el LLM: pasa por `confirm_send_email` (`interrupt()`) y solo sigue si el usuario pulsa «Permitir una vez».
+
+Fuera de esas dos acciones el agente **no** tiene acceso a Gmail. El envío desde la tarjeta del email sigue siendo REST (`07-gmail.md`). La búsqueda en la base de conocimiento está en `06-rag.md`.
 
 ## Estado (`infrastructure/agent/state.py`)
 
@@ -16,7 +18,9 @@ El agente **no** tiene acceso a herramientas de Gmail. El envío lo dispara el u
 class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]  # historial del thread
     user_id: str
-    intent: Literal["apply_email", "interview_answers", "save_job", "revise", "out_of_scope"] | None
+    intent: Literal["apply_email", "interview_answers", "save_job", "revise", "list_emails", "send_email", "out_of_scope"] | None
+    mail_query: str | None  # consulta de Gmail para list_emails (la deduce el router)
+    send_decision: Literal["approved", "rejected", "stale"] | None  # stale = el borrador cambió al confirmar
     revise_target: Literal["email", "answers"] | None
     user_input: str  # último mensaje del usuario (ya sanitizado)
     job_description: str | None  # texto de la JD (no confiable)
@@ -214,4 +218,5 @@ Diferencias menores respecto a lo descrito arriba, decididas al implementar:
 - **Reintento de redacción:** el primer intento se transmite como tokens; el reintento es interno (`internal`) y su resultado llega en el evento `email_draft` / `interview_answers`.
 - **Interrupt:** el payload del evento puede incluir `error` (mensaje de validación) cuando `save_job` falló y la tarjeta se reabre. Reanudar con `silent: true` (rechazo automático al llegar un mensaje nuevo) no genera mensaje visible.
 - **Diferido a B7 (ya hecho):** clasificador de inyección con LLM, moderación, juez de groundedness, `RetryPolicy`, rate limit y mensaje de error persistido en el thread. Ver «Notas de implementación (B7)» en `08-guardrails-seguridad-resiliencia.md`. El lock por conversación (`CONVERSATION_BUSY`) vive en memoria en el runner.
+- **Gmail por MCP (B10):** `RouteDecision` gana `mail_query` y los intents `list_emails` y `send_email` (prompt `router` v3). Nodos nuevos en `nodes/mailbox.py`: `list_emails` (→ END), `confirm_send_email` (`interrupt()` con `type: "confirm_send_email"`) y `send_last_draft` (sin `RetryPolicy`). Aristas: `route_intent → list_emails | confirm_send_email`; `confirm_send_email → send_last_draft` si `send_decision == "approved"`, `→ confirm_send_email` si `"stale"` (el contenido cambió: nueva confirmación) y `→ END` si no. `AgentDeps` gana `mailbox`, `credentials`, `artifacts`, `storage` y `email_guard`. Eventos SSE nuevos: `emails`, `email_sent`. El runner mapea el payload del interrupt según su `type` (`interrupt_to_dto`) y `POST .../resume` acepta `contentHash` (se pasa al nodo como `edits.contentHash`).
 - **Guardar una JD enviada antes (B9):** `RouteDecision` gana `message_contains_job` y `job_description_ref` (prompt `router` v2); nuevo nodo `respond_no_job`; `_after_route` decide según haya `job`, `job_description` o nada en el estado. `format_recent_messages` / `recent_user_message` (`agent/context.py`, `RECENT_MESSAGES = 10`) numeran la ventana y devuelven el texto completo del mensaje señalado. El runner y `confirm_save_job` no cambian: el rechazo implícito sigue siendo `job_decision = "rejected"`. Fuera de alcance (ver `backlog.md`): conservar varias JD a la vez y dar historial a `respond_help`.

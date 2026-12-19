@@ -17,6 +17,11 @@ from autoapplier.infrastructure.agent.nodes.guardrail import (
     make_respond_blocked,
 )
 from autoapplier.infrastructure.agent.nodes.job import make_confirm_save_job, make_save_job
+from autoapplier.infrastructure.agent.nodes.mailbox import (
+    make_confirm_send_email,
+    make_list_emails,
+    make_send_last_draft,
+)
 from autoapplier.infrastructure.agent.nodes.research import make_research, make_research_tools
 from autoapplier.infrastructure.agent.nodes.routing import (
     make_respond_help,
@@ -74,6 +79,8 @@ def _after_route(state: AgentState) -> str:
         "apply_email": "extract_job",
         "interview_answers": "parse_questions",
         "revise": "research",
+        "list_emails": "list_emails",
+        "send_email": "confirm_send_email",
     }.get(intent or "", "respond_help")
 
 
@@ -114,6 +121,13 @@ def _after_save(state: AgentState) -> str:
     return "confirm_save_job" if state.get("job_decision") is None else END
 
 
+def _after_confirm_send(state: AgentState) -> str:
+    decision = state.get("send_decision")
+    if decision == "approved":
+        return "send_last_draft"
+    return "confirm_send_email" if decision == "stale" else END
+
+
 def build_graph(
     deps: AgentDeps, checkpointer: BaseCheckpointSaver | None
 ) -> CompiledStateGraph[AgentState, Any, Any, Any]:
@@ -144,6 +158,10 @@ def build_graph(
     g.add_node("validate_output", make_validate_output(deps), retry_policy=retry)
     g.add_node("confirm_save_job", make_confirm_save_job(deps))
     g.add_node("save_job", make_save_job(deps))
+    g.add_node("list_emails", make_list_emails(deps), retry_policy=retry)
+    g.add_node("confirm_send_email", make_confirm_send_email(deps))
+    # sin RetryPolicy: reintentar un envío que ya llegó a Gmail duplicaría el correo
+    g.add_node("send_last_draft", make_send_last_draft(deps))
 
     g.add_edge(START, "input_guardrail")
     g.add_conditional_edges(
@@ -160,9 +178,16 @@ def build_graph(
             "confirm_save_job",
             "respond_no_job",
             "respond_help",
+            "list_emails",
+            "confirm_send_email",
         ],
     )
     g.add_edge("respond_help", END)
+    g.add_edge("list_emails", END)
+    g.add_conditional_edges(
+        "confirm_send_email", _after_confirm_send, ["send_last_draft", "confirm_send_email", END]
+    )
+    g.add_edge("send_last_draft", END)
     g.add_edge("respond_no_job", END)
     g.add_conditional_edges(
         "extract_job", _after_extract, ["confirm_save_job", "research", "respond_no_job"]

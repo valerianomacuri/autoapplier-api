@@ -52,6 +52,14 @@ class ResumeBody(CamelModel):
     interrupt_id: str = Field(min_length=1, max_length=200)
     decision: Literal["approve", "reject"]
     edits: JobEdits | None = None
+    # `confirm_send_email`: huella del contenido que el usuario vio al aprobar. Si el borrador
+    # cambió mientras tanto, el agente vuelve a pedir confirmación en vez de enviar otra cosa.
+    content_hash: str | None = Field(default=None, min_length=64, max_length=64)
+
+    def to_resume_edits(self) -> dict[str, Any] | None:
+        if self.edits:
+            return self.edits.to_state_edits()
+        return {"contentHash": self.content_hash} if self.content_hash else None
 
 
 class MessageErrorOut(CamelModel):
@@ -70,7 +78,7 @@ class ChatMessageOut(CamelModel):
 
 class InterruptOut(CamelModel):
     id: str
-    type: Literal["confirm_save_job"]
+    type: Literal["confirm_save_job", "confirm_send_email"]
     payload: dict[str, Any]
 
 

@@ -47,6 +47,11 @@ class GoogleCredentialsStore:
         async with self._sessionmaker() as session:
             return await SqlGoogleCredentialRepository(session).get(user_id) is not None
 
+    async def has_scope(self, user_id: UUID, scope: str) -> bool:
+        async with self._sessionmaker() as session:
+            credential = await SqlGoogleCredentialRepository(session).get(user_id)
+        return credential is not None and scope in credential.scopes.split()
+
     def invalidate_access_token(self, user_id: UUID) -> None:
         self._cache.pop(user_id, None)
 

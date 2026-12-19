@@ -63,6 +63,11 @@ class GmailNotConnected(Conflict):
     default_message = "Gmail no está conectado: vuelve a conectar tu cuenta de Google"
 
 
+class NoEmailDraft(NotFound):
+    code = "EMAIL_DRAFT_NOT_FOUND"
+    default_message = "No hay ningún borrador de email pendiente de enviar en esta conversación"
+
+
 class EmailAlreadySent(Conflict):
     code = "EMAIL_ALREADY_SENT"
     default_message = "El correo ya se envió: no se puede editar"

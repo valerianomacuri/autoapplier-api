@@ -34,6 +34,7 @@ class EmailCapabilitiesOut(CamelModel):
     can_create_draft: bool
     supports_attachments: bool
     max_attachment_mb: int
+    can_list_emails: bool
 
     @classmethod
     def from_domain(cls, c: EmailCapabilities) -> "EmailCapabilitiesOut":
@@ -43,6 +44,7 @@ class EmailCapabilitiesOut(CamelModel):
             can_create_draft=c.can_create_draft,
             supports_attachments=c.supports_attachments,
             max_attachment_mb=c.max_attachment_mb,
+            can_list_emails=c.can_list_emails,
         )
 
 

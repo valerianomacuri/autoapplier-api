@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from autoapplier.application.ports.auth import Clock, GoogleIdentityProvider
 from autoapplier.application.ports.email_gateway import EmailGateway
 from autoapplier.application.ports.knowledge import Embedder
+from autoapplier.application.ports.mailbox_gateway import MailboxGateway
 from autoapplier.infrastructure.agent.artifact_store import StoreMessageArtifacts
 from autoapplier.infrastructure.agent.checkpointer import create_checkpointer, create_store
 from autoapplier.infrastructure.agent.deps import AgentDeps
@@ -24,6 +25,7 @@ from autoapplier.infrastructure.config.settings import Settings, get_settings
 from autoapplier.infrastructure.db.engine import create_engine
 from autoapplier.infrastructure.db.session import create_sessionmaker
 from autoapplier.infrastructure.gmail.gmail_api_gateway import GmailApiGateway
+from autoapplier.infrastructure.gmail.gmail_mcp_gateway import GmailMcpGateway
 from autoapplier.infrastructure.http.error_handlers import register_error_handlers
 from autoapplier.infrastructure.http.rate_limit import RateLimiter
 from autoapplier.infrastructure.http.routers import (
@@ -61,6 +63,7 @@ def create_app(
     embedder: Embedder | None = None,
     llm: LlmProvider | None = None,
     email_gateway: EmailGateway | None = None,
+    mailbox_gateway: MailboxGateway | None = None,
     moderator: Moderator | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
@@ -94,6 +97,12 @@ def create_app(
                 await pool.close()
             checkpointer = pool = store = None
         app.state.artifacts = StoreMessageArtifacts(store)
+        app.state.mailbox_gateway = mailbox_gateway or GmailMcpGateway(
+            credentials=app.state.google_credentials,
+            url=settings.gmail_mcp_url,
+            list_tool=settings.gmail_mcp_list_tool,
+            send_tool=settings.gmail_mcp_send_tool,
+        )
         graph = build_graph(
             AgentDeps(
                 llm=llm or OpenAiLlmProvider(settings),
@@ -107,6 +116,11 @@ def create_app(
                     model=settings.openai_moderation_model,
                     timeout_s=settings.openai_timeout_s,
                 ),
+                mailbox=app.state.mailbox_gateway,
+                credentials=app.state.google_credentials,
+                artifacts=app.state.artifacts,
+                storage=app.state.storage,
+                email_guard=app.state.email_guard,
             ),
             checkpointer,
         )

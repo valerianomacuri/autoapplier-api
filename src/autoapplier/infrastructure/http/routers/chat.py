@@ -150,6 +150,6 @@ async def resume(
         conversation_id,
         interrupt_id=body.interrupt_id,
         decision=body.decision,
-        edits=body.edits.to_state_edits() if body.edits else None,
+        edits=body.to_resume_edits(),
     )
     return await sse_response(events)
