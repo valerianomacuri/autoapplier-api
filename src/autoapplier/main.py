@@ -102,6 +102,7 @@ def create_app(
             url=settings.gmail_mcp_url,
             list_tool=settings.gmail_mcp_list_tool,
             send_tool=settings.gmail_mcp_send_tool,
+            protocol_version=settings.gmail_mcp_protocol_version,
         )
         graph = build_graph(
             AgentDeps(

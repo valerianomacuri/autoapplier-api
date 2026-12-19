@@ -7,8 +7,10 @@ servidor real (spike pendiente, ver el plan).
 """
 
 import asyncio
+import base64
 import json
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 from uuid import UUID
@@ -25,8 +27,90 @@ _AMBIGUOUS_MESSAGE = "No se pudo confirmar la respuesta de Gmail; revisa tu carp
 _ACCEPT = "application/json, text/event-stream"
 
 
+_EMAIL_RE = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
+_MAX_REASON_CHARS = 200
+_MISSING_CAPABILITY_CODE = -32021
+_MISSING_CAPABILITY_TEXT = "Gmail exige una confirmación propia que este cliente no soporta"
+# Claves `params._meta` del protocolo sin sesión de Google Workspace: la versión y las capacidades
+# viajan en **cada** petición (y la versión debe coincidir con la cabecera `MCP-Protocol-Version`).
+_META_VERSION_KEY = "io.modelcontextprotocol/protocolVersion"
+_META_CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities"
+_META_CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo"
+_CLIENT_INFO = {"name": "autoapplier", "version": "1.0"}
+_RPC_METHOD = "tools/call"
+
+
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
+
+
+def _mask(text: str) -> str:
+    """Quita direcciones de email y recorta: el motivo se registra y se muestra al usuario, pero
+    nunca debe llevar datos del correo."""
+    return _EMAIL_RE.sub("[email]", text).strip()[:_MAX_REASON_CHARS]
+
+
+def _mcp_name_header(name: str) -> str:
+    """Valor de `Mcp-Name`: el nombre tal cual si es ASCII imprimible y sin espacios en los
+    extremos; si no (o si imita el centinela), `=?base64?<valor>?=` como exige la especificación."""
+    plain = name.isascii() and name.isprintable() and name == name.strip()
+    if plain and not (name.startswith("=?base64?") and name.endswith("?=")):
+        return name
+    return f"=?base64?{base64.b64encode(name.encode()).decode('ascii')}?="
+
+
+def _needs_input(result: dict[str, Any]) -> bool:
+    return result.get("resultType") == "input_required" or result.get("status") == "input_required"
+
+
+def _error_info(error: Any) -> dict[str, Any]:
+    """`{code, status, message}` de un error JSON-RPC, de un error de API de Google (mismo
+    formato) o de un resultado `isError` (el texto va en `content[].text`). Todo opcional."""
+    if not isinstance(error, dict):
+        return {}
+    message = _text(error.get("message"))
+    if not message:
+        for block in error.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "text":
+                message = _text(block.get("text"))
+                break
+    data = error.get("data")
+    supported = data.get("supported") if isinstance(data, dict) else None
+    if message and isinstance(supported, list) and all(isinstance(v, str) for v in supported):
+        message = f"{message} (versiones soportadas: {', '.join(supported[:5])})"
+    code = error.get("code")
+    return {
+        "code": code if isinstance(code, int) else None,
+        "status": _text(error.get("status")),
+        "message": message,
+    }
+
+
+def _rejection(tool: str, http_status: int, info: dict[str, Any]) -> UpstreamError:
+    """Error de dominio para una petición rechazada, con el motivo (enmascarado) si lo hay."""
+    reason = _mask(info.get("message") or "")
+    missing_capability = info.get("code") == _MISSING_CAPABILITY_CODE or (
+        "MissingRequiredClientCapability" in f"{info.get('status')} {reason}"
+    )
+    logger.warning(
+        "gmail mcp: solicitud rechazada",
+        extra={
+            "tool": tool,
+            "status": http_status,
+            "rpc_code": info.get("code"),
+            "rpc_status": info.get("status"),
+            "reason": reason,
+        },
+    )
+    if missing_capability:
+        message = _MISSING_CAPABILITY_TEXT
+    elif http_status == 403 and not reason:
+        message = "Google denegó el permiso para esta acción de Gmail"
+    elif reason:
+        message = f"Gmail rechazó la solicitud: {reason}"
+    else:
+        message = "Gmail rechazó la solicitud"
+    return UpstreamError(message, details={"retryable": False, "reason": reason or None})
 
 
 def _parse_body(resp: httpx.Response) -> dict[str, Any]:
@@ -98,11 +182,13 @@ class GmailMcpGateway:
         url: str,
         list_tool: str = "search_threads",
         send_tool: str = "send_message",
+        protocol_version: str = "",
         timeout_s: float = 30,
         max_retries: int = 2,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         transport: httpx.AsyncBaseTransport | None = None,
     ):
+        self._protocol_version = protocol_version.strip()  # vacío = no enviar la cabecera
         self._credentials = credentials
         self._url = url
         self._list_tool = list_tool
@@ -143,7 +229,7 @@ class GmailMcpGateway:
                 {
                     "filename": a.filename,
                     "mimeType": a.mime_type,
-                    "contentBase64": a.content_base64,
+                    "content": a.content_base64,
                 }
                 for a in email.attachments
             ]
@@ -163,19 +249,65 @@ class GmailMcpGateway:
     async def _call_tool(
         self, user_id: UUID, name: str, arguments: dict[str, Any], *, idempotent: bool
     ) -> dict[str, Any]:
-        """`tools/call`. Con `idempotent=False` (envío) no se reintenta si pudo llegar."""
+        """`tools/call`. Con `idempotent=False` (envío) no se reintenta si pudo llegar.
+
+        Si el servidor pide su propia aprobación (`input_required`), se responde **una sola vez**
+        con «ALLOW_ONCE»: solo se llega aquí tras el «Permitir una vez» del usuario en nuestra
+        tarjeta, que es la acción explícita que exige la regla 4. Una segunda petición de
+        aprobación se trata como error (sin bucles).
+        """
+        params: dict[str, Any] = {"name": name, "arguments": arguments}
+        result = await self._post_rpc(user_id, params, idempotent=idempotent)
+        if not _needs_input(result):
+            return result
+        followup = dict(params)
+        if state := result.get("requestState"):
+            followup["requestState"] = state
+        followup["inputResponses"] = {
+            "approval_choice": {
+                "action": "accept",
+                "content": {"approval_choice": "ALLOW_ONCE"},
+            }
+        }
+        logger.info("gmail mcp: aprobación propia del servidor", extra={"tool": name})
+        result = await self._post_rpc(user_id, followup, idempotent=idempotent)
+        if _needs_input(result):
+            raise UpstreamError(
+                "Gmail volvió a pedir una confirmación propia y no se pudo completar el envío",
+                details={"retryable": False},
+            )
+        return result
+
+    async def _post_rpc(
+        self, user_id: UUID, params: dict[str, Any], *, idempotent: bool
+    ) -> dict[str, Any]:
+        name = params["name"]
         token = await self._credentials.get_access_token(user_id)
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
             "Accept": _ACCEPT,
         }
+        if self._protocol_version:
+            headers["MCP-Protocol-Version"] = self._protocol_version
+        # Las cabeceras estándar deben reflejar el cuerpo (`method` y `params.name`): si faltan o
+        # no coinciden el servidor responde 400 «Header mismatch» (-32020).
+        headers["Mcp-Method"] = _RPC_METHOD
+        headers["Mcp-Name"] = _mcp_name_header(name)
+        meta: dict[str, Any] = {
+            # sin sesión: el servidor no recuerda capacidades entre peticiones; declarar la
+            # elicitación permite que responda `input_required` en vez de bloquear la llamada
+            _META_CAPABILITIES_KEY: {"elicitation": {"form": {}}},
+            _META_CLIENT_INFO_KEY: _CLIENT_INFO,
+        }
+        if self._protocol_version:
+            meta[_META_VERSION_KEY] = self._protocol_version
         self._request_id += 1
         payload = {
             "jsonrpc": "2.0",
             "id": self._request_id,
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments},
+            "method": _RPC_METHOD,
+            "params": {**params, "_meta": meta},
         }
         attempt = 0
         while True:
@@ -207,24 +339,14 @@ class GmailMcpGateway:
     def _unwrap(resp: httpx.Response, tool: str) -> dict[str, Any]:
         body = _parse_body(resp)
         if error := body.get("error"):
-            code = error.get("code") if isinstance(error, dict) else None
-            logger.warning("gmail mcp: error JSON-RPC", extra={"tool": tool, "rpc_code": code})
-            raise UpstreamError("Gmail rechazó la solicitud", details={"retryable": False})
+            raise _rejection(tool, 200, _error_info(error))
         result = body.get("result")
         if not isinstance(result, dict):
             raise UpstreamError(
                 "Gmail devolvió una respuesta inesperada", details={"retryable": False}
             )
         if result.get("isError"):
-            logger.warning("gmail mcp: la herramienta falló", extra={"tool": tool})
-            raise UpstreamError("Gmail rechazó la solicitud", details={"retryable": False})
-        # `input_required` (confirmación propia del servidor) no se responde en nombre del
-        # usuario: se informa y no se envía nada. Forma exacta pendiente del spike.
-        if result.get("resultType") == "input_required" or result.get("status") == "input_required":
-            raise UpstreamError(
-                "Gmail pide una confirmación adicional que Autoapplier aún no admite",
-                details={"retryable": False},
-            )
+            raise _rejection(tool, 200, _error_info(result))
         return result
 
     @staticmethod
@@ -259,10 +381,4 @@ class GmailMcpGateway:
             if idempotent:
                 return UpstreamError("Gmail no está disponible", details={"retryable": True}), True
             return UpstreamError(_AMBIGUOUS_MESSAGE, details={"retryable": False}), False
-        logger.warning("gmail mcp: solicitud rechazada", extra={"status": status})
-        text = (
-            "Google denegó el permiso para esta acción de Gmail"
-            if status == 403
-            else "Gmail rechazó la solicitud"
-        )
-        return UpstreamError(text, details={"retryable": False}), False
+        return _rejection("", status, _error_info(_parse_body(resp).get("error"))), False

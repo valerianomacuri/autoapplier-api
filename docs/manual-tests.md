@@ -99,8 +99,11 @@ Con una conversación que tenga una tarjeta de email: (a) editar asunto/destinat
 6. Con la tarjeta abierta, editar el borrador en otra pestaña y pulsar **Permitir una vez**. **Esperado:** no se envía y aparece una confirmación nueva con el contenido actualizado.
 7. Pedir «envía el email» otra vez sin borradores pendientes. **Esperado:** «No hay ningún borrador de email pendiente de enviar…», sin tarjeta.
 
+8. Con un borrador **sin destinatario** (oferta sin email de contacto), pedir «envía el email». **Esperado:** no aparece la tarjeta; el agente dice que falta el destinatario. Añadirlo en la tarjeta del email y repetir: aparece la tarjeta.
+9. Si «Permitir una vez» falla, el chat debe mostrar «Gmail rechazó la solicitud: <motivo>». Anotar el motivo y, en el log, `status`/`rpc_code`/`reason` (`gmail mcp: solicitud rechazada`).
+
 ### Registro (B10)
 
 | Fecha | Cuenta de pruebas | Pasos 1–7 | Notas |
 |---|---|---|---|
-| _pendiente_ | | | Aún no ejecutada con Gmail real |
+| 2026-12-19 | cuenta propia de pruebas | 1, 3–5 (listar y envío) | Envío del último borrador OK tras corregir el protocolo (versión en cabecera y `_meta`, `Mcp-Method`, `Mcp-Name`). Google pidió su propia aprobación (`input_required`) y se respondió `ALLOW_ONCE` con éxito. Pasos 2, 6 y 7 sin verificar; el 4 y la validación previa del 8 vistos en las pruebas |

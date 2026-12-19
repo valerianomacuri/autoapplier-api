@@ -1,6 +1,6 @@
 """Gmail por MCP en el chat: listar correos y enviar el último draft con confirmación humana."""
 
-from tests.fake_llm import make_email, route
+from tests.fake_llm import extracted_job, make_email, route
 from tests.integration.conftest import bearer, identity, login
 from tests.integration.test_chat import (
     API,
@@ -38,6 +38,13 @@ async def _ask_to_send(client, session, conversation_id, fake_llm):
     fake_llm.routes = [route("send_email", message_contains_job=False)]
     events = await _send(client, session, conversation_id, SEND_IT)
     return events, _interrupt(events)
+
+
+async def _ask_to_send_unchecked(client, session, conversation_id, fake_llm):
+    """Pide enviar sin esperar una tarjeta (para los casos en que no debe abrirse)."""
+    fake_llm.routes = [route("send_email", message_contains_job=False)]
+    events = await _send(client, session, conversation_id, SEND_IT)
+    return events, None
 
 
 async def _approve(client, session, conversation_id, interrupt, **kw):
@@ -275,4 +282,63 @@ async def test_mailbox_gateway_is_never_used_for_another_users_draft(
     )
 
     assert r.status_code == 404
+    assert fake_mailbox.sent == []
+
+
+async def test_a_draft_without_recipient_does_not_open_the_permission_card(
+    client, fake_google, fake_llm, fake_mailbox
+):
+    session = await _session(client, fake_google)
+    conversation_id = await _new_conversation(client, session)
+    fake_llm.jobs = [extracted_job(contact_email=None)]  # la oferta no trae email de contacto
+    await _draft(client, session, conversation_id, fake_llm)
+
+    events, _ = await _ask_to_send_unchecked(client, session, conversation_id, fake_llm)
+
+    assert "interrupt" not in kinds(events)
+    assert fake_mailbox.sent == []
+    history = await _history(client, session, conversation_id)
+    assert history["pendingInterrupt"] is None
+    assert "no tiene destinatario" in history["messages"][-1]["content"]
+
+
+async def test_adding_the_recipient_then_allows_the_confirmation(
+    client, fake_google, fake_llm, fake_mailbox
+):
+    session = await _session(client, fake_google)
+    conversation_id = await _new_conversation(client, session)
+    fake_llm.jobs = [extracted_job(contact_email=None)]
+    message_id = await _draft(client, session, conversation_id, fake_llm)
+    await _ask_to_send_unchecked(client, session, conversation_id, fake_llm)
+
+    patched = await client.patch(
+        f"{API}/{conversation_id}/messages/{message_id}/artifacts/email-draft",
+        headers=bearer(session),
+        json={"to": ["jobs@acme.io"], "subject": "Backend Engineer", "body": "Hola, me interesa."},
+    )
+    assert patched.status_code == 204
+    _, interrupt = await _ask_to_send(client, session, conversation_id, fake_llm)
+
+    assert interrupt["payload"]["to"] == ["jobs@acme.io"]
+    assert fake_mailbox.sent == []
+
+
+async def test_an_invalid_edited_draft_explains_why_and_asks_no_permission(
+    client, fake_google, fake_llm, fake_mailbox
+):
+    session = await _session(client, fake_google)
+    conversation_id = await _new_conversation(client, session)
+    message_id = await _draft(client, session, conversation_id, fake_llm)
+    patched = await client.patch(
+        f"{API}/{conversation_id}/messages/{message_id}/artifacts/email-draft",
+        headers=bearer(session),
+        json={"to": ["jobs@acme.io"], "subject": "", "body": "Hola"},
+    )
+    assert patched.status_code == 204
+
+    events, _ = await _ask_to_send_unchecked(client, session, conversation_id, fake_llm)
+
+    assert "interrupt" not in kinds(events)
+    content = (await _history(client, session, conversation_id))["messages"][-1]["content"]
+    assert "asunto" in content.lower()
     assert fake_mailbox.sent == []

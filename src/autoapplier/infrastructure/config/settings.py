@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     gmail_mcp_url: str = "https://gmailmcp.googleapis.com/mcp/v1"
     gmail_mcp_list_tool: str = "search_threads"
     gmail_mcp_send_tool: str = "send_message"
+    # protocolo sin sesión: cabecera MCP-Protocol-Version y params._meta; vacío = ninguna
+    gmail_mcp_protocol_version: str = "2026-07-28"
 
     openai_api_key: str = ""
     openai_chat_model: str = ""

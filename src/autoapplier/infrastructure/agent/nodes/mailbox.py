@@ -12,14 +12,14 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
 
-from autoapplier.application.use_cases.email._prepare import EmailPreparer
+from autoapplier.application.use_cases.email._prepare import EmailPreparer, validate_email_content
 from autoapplier.application.use_cases.email.list_emails import ListEmails
 from autoapplier.application.use_cases.email.send_last_draft import (
     LoadLastDraft,
     SendLastDraft,
     content_hash,
 )
-from autoapplier.domain.errors import DomainError, GmailNotConnected, NoEmailDraft
+from autoapplier.domain.errors import DomainError, GmailNotConnected, NoEmailDraft, ValidationError
 from autoapplier.infrastructure.agent.deps import AgentDeps
 from autoapplier.infrastructure.agent.nodes.common import (
     ai_message,
@@ -40,6 +40,10 @@ from autoapplier.infrastructure.db.repositories.knowledge_repository import (
 
 NO_DRAFT_TEXT = "No hay ningún borrador de email pendiente de enviar en esta conversación."
 CANCELLED_TEXT = "Entendido, no envié el correo."
+NO_RECIPIENT_TEXT = (
+    "El borrador no tiene destinatario. Añádelo en la tarjeta del email "
+    "y vuelve a pedirme que lo envíe."
+)
 
 
 def _conversation_id(config: RunnableConfig) -> UUID:
@@ -120,6 +124,18 @@ def make_confirm_send_email(deps: AgentDeps):
                 "send_decision": "rejected",
                 "messages": [ai_message(deps, config, NO_DRAFT_TEXT)],
             }
+        # No se pide permiso por algo que no se puede enviar (p. ej. sin destinatario).
+        try:
+            validate_email_content(request, deps.email_guard)
+        except ValidationError as exc:
+            text = (
+                NO_RECIPIENT_TEXT
+                if not request.to
+                else f"El borrador no se puede enviar: {exc.message}. "
+                "Corrígelo en la tarjeta del email y vuelve a pedirme que lo envíe."
+            )
+            emit_text(config, text)
+            return {"send_decision": "rejected", "messages": [ai_message(deps, config, text)]}
         digest = content_hash(request)
         # Solo lecturas antes del interrupt: el nodo se re-ejecuta al reanudar.
         answer = interrupt(

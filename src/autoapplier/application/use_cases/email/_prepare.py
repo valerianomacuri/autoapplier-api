@@ -67,6 +67,27 @@ def _check_addresses(label: str, addresses: list[str], *, minimum: int) -> None:
             raise ValidationError(f"Correo inválido en «{label}»")
 
 
+def validate_email_content(request: EmailRequest, guard: EmailContentGuard) -> str:
+    """Valida destinatarios, asunto, cuerpo y guardrail de salida (sin adjuntos ni DB).
+
+    Devuelve el asunto normalizado. Lanza `ValidationError`; es lo que el agente comprueba
+    **antes** de pedir el permiso de envío, para no pedir permiso por algo que no se puede enviar.
+    """
+    subject = request.subject.strip()
+    if not 1 <= len(subject) <= MAX_SUBJECT_CHARS or "\r" in subject or "\n" in subject:
+        raise ValidationError(f"El asunto debe tener entre 1 y {MAX_SUBJECT_CHARS} caracteres")
+    if not 1 <= len(request.body.strip()) <= MAX_BODY_CHARS:
+        raise ValidationError(f"El cuerpo debe tener entre 1 y {MAX_BODY_CHARS} caracteres")
+    _check_addresses("Para", request.to, minimum=1)
+    _check_addresses("CC", request.cc, minimum=0)
+
+    if problems := guard.check(subject=subject, body=request.body):
+        raise ValidationError(
+            "El email no pasó la validación de contenido", details={"problems": problems}
+        )
+    return subject
+
+
 class EmailPreparer:
     """Valida un `EmailRequest` y lo convierte en `OutgoingEmail` (con adjuntos en base64)."""
 
@@ -82,19 +103,7 @@ class EmailPreparer:
         self._guard = guard
 
     async def prepare(self, user_id: UUID, request: EmailRequest) -> OutgoingEmail:
-        subject = request.subject.strip()
-        if not 1 <= len(subject) <= MAX_SUBJECT_CHARS or "\r" in subject or "\n" in subject:
-            raise ValidationError(f"El asunto debe tener entre 1 y {MAX_SUBJECT_CHARS} caracteres")
-        if not 1 <= len(request.body.strip()) <= MAX_BODY_CHARS:
-            raise ValidationError(f"El cuerpo debe tener entre 1 y {MAX_BODY_CHARS} caracteres")
-        _check_addresses("Para", request.to, minimum=1)
-        _check_addresses("CC", request.cc, minimum=0)
-
-        if problems := self._guard.check(subject=subject, body=request.body):
-            raise ValidationError(
-                "El email no pasó la validación de contenido", details={"problems": problems}
-            )
-
+        subject = validate_email_content(request, self._guard)
         attachments = await self._load_attachments(user_id, request.attachment_document_ids)
         return OutgoingEmail(
             to=list(request.to),
